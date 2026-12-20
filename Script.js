@@ -66,6 +66,8 @@
   // ---- Persistent State ----
   const defaultState = {
     theme: 'classic',
+    texture: 'brick', // 'brick' | 'carbon' | 'obsidian' | 'grid'
+    showHints: true,
     mode: 'pvp',
     difficulty: 'smart',
     starter: 'p1',
@@ -130,6 +132,8 @@
 
   // ---- DOM Elements ----
   const body = document.body;
+  const brandIconP1 = document.getElementById('brand-icon-p1');
+  const brandIconP2 = document.getElementById('brand-icon-p2');
   const modeTag = document.getElementById('mode-tag');
   const streakChip = document.getElementById('streak-chip');
   const streakValue = document.getElementById('streak-value');
@@ -189,6 +193,7 @@
   const draftDotP1 = document.getElementById('draft-dot-p1');
   const draftDotP2 = document.getElementById('draft-dot-p2');
   const draftDiffGroup = document.getElementById('draft-diff-group');
+  const draftHintsToggle = document.getElementById('draft-hints-toggle');
   const btnResetScores = document.getElementById('btn-reset-scores');
   const btnFactoryReset = document.getElementById('btn-factory-reset');
 
@@ -380,11 +385,19 @@
     root.setProperty('--p2-core', c2.core);
     root.setProperty('--p2-rgb', c2.rgb);
     body.dataset.theme = state.theme;
+    body.dataset.texture = state.texture || 'brick';
+    body.dataset.hints = state.showHints === false ? 'off' : 'on';
+
+    // Sync live brand header mini-icons to actual chosen icons & colors
+    if (brandIconP1) brandIconP1.innerHTML = renderNeonSVG(state.icons.p1, c1, { compact: true });
+    if (brandIconP2) brandIconP2.innerHTML = renderNeonSVG(state.icons.p2, c2, { compact: true });
 
     const diffMap = { easy: 'Easy', smart: 'Smart', hard: 'Pro' };
+    const texMap = { brick: 'Dark Brick', carbon: 'Carbon Fiber', obsidian: 'Obsidian', grid: 'Grid Glass' };
+    const texLabel = texMap[state.texture] || 'Dark Brick';
     modeTag.textContent = state.mode === 'ai'
-      ? `vs AI (${diffMap[state.difficulty]}) · Neon Brick`
-      : '2 Players · Neon Brick';
+      ? `vs AI (${diffMap[state.difficulty]}) · ${texLabel}`
+      : `2 Players · ${texLabel}`;
     soundBtn.setAttribute('aria-pressed', String(state.sound));
   }
 
@@ -406,9 +419,10 @@
         box.classList.remove('is-p1', 'is-p2', 'is-just-placed');
         const col = getColorObj(state.colors[currentTurn]);
         box.disabled = gameOver;
+        const hintHTML = gameOver ? '' : `<span class="key-hint" aria-hidden="true">${idx + 1}</span>`;
         box.innerHTML = gameOver
           ? ''
-          : `<span class="ghost-wrap">${renderNeonSVG(state.icons[currentTurn], col)}</span>`;
+          : `${hintHTML}<span class="ghost-wrap">${renderNeonSVG(state.icons[currentTurn], col)}</span>`;
         box.setAttribute('aria-label', `Cell ${idx + 1}, empty`);
       }
     });
@@ -427,6 +441,8 @@
     duelNameP2.textContent = p2Name;
 
     turnDuel.classList.toggle('is-draw', roundResult === 'draw');
+    boardShell.classList.toggle('is-ai-thinking', aiBusy && !gameOver);
+    boardShell.classList.toggle('is-draw', roundResult === 'draw');
     duelP1.classList.remove('is-active', 'is-winner');
     duelP2.classList.remove('is-active', 'is-winner');
 
@@ -577,6 +593,8 @@
   function makeDraftFromState() {
     return {
       theme: state.theme,
+      texture: state.texture || 'brick',
+      showHints: state.showHints !== false,
       mode: state.mode,
       difficulty: state.difficulty,
       starter: state.starter,
@@ -619,6 +637,12 @@
     document.querySelectorAll('[data-draft-theme]').forEach((b) => {
       b.classList.toggle('is-active', b.dataset.draftTheme === draft.theme);
     });
+    document.querySelectorAll('[data-draft-texture]').forEach((b) => {
+      b.classList.toggle('is-active', b.dataset.draftTexture === draft.texture);
+    });
+    if (draftHintsToggle) {
+      draftHintsToggle.setAttribute('aria-checked', String(draft.showHints));
+    }
 
     // Live Icon Studio Preview (from Draft!)
     draftPreviewP1.innerHTML = renderNeonSVG(draft.icons.p1, c1);
@@ -726,6 +750,8 @@
     const starterChanged = draft.starter !== state.starter;
 
     state.theme = draft.theme;
+    state.texture = draft.texture;
+    state.showHints = draft.showHints;
     state.mode = draft.mode;
     state.difficulty = draft.difficulty;
     state.starter = draft.starter;
@@ -996,7 +1022,7 @@
     moveStack = [];
     gameOver = false;
     roundResult = null;
-    boardShell.classList.remove('has-winner');
+    boardShell.classList.remove('has-winner', 'is-draw', 'is-ai-thinking');
     boxes.forEach((b) => b.classList.remove('is-winner', 'is-p1', 'is-p2'));
 
     if (resetScores) {
@@ -1182,6 +1208,24 @@
       renderDraftUI();
     });
   });
+
+  document.querySelectorAll('[data-draft-texture]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (!draft) return;
+      SFX.click();
+      draft.texture = btn.dataset.draftTexture;
+      renderDraftUI();
+    });
+  });
+
+  if (draftHintsToggle) {
+    draftHintsToggle.addEventListener('click', () => {
+      if (!draft) return;
+      SFX.click();
+      draft.showHints = !draft.showHints;
+      renderDraftUI();
+    });
+  }
 
   editTabP1.addEventListener('click', () => { SFX.click(); editingPlayer = 'p1'; renderDraftUI(); });
   editTabP2.addEventListener('click', () => { SFX.click(); editingPlayer = 'p2'; renderDraftUI(); });

@@ -37,11 +37,11 @@
     <div class="app-shell">
       <!-- Sleek Left Command Rail -->
       <aside class="sidebar" aria-label="Game controls and scoreboard">
-        <!-- Brand Header -->
+        <!-- Brand Header (Live-Synced with Player Icons & Colors!) -->
         <div class="brand">
           <span class="brand-marks" aria-hidden="true">
-            <span class="bm-o"></span>
-            <span class="bm-x"></span>
+            <span class="brand-icon" id="brand-icon-p1"></span>
+            <span class="brand-icon" id="brand-icon-p2"></span>
           </span>
           <span class="brand-text">
             <span class="brand-title">TIC<span class="dot">•</span>TAC<span class="dot">•</span>TOE</span>
@@ -56,7 +56,13 @@
               <span class="live-dot" aria-hidden="true"></span>
               <span class="duel-status" id="turn-status">YOUR TURN</span>
             </span>
-            <span class="round-chip">R<strong id="round-number">1</strong></span>
+            <div class="duel-top-right">
+              <span class="blitz-chip" id="blitz-chip" hidden>
+                <span aria-hidden="true">⏱</span>
+                <span id="blitz-time">10</span>s
+              </span>
+              <span class="round-chip">R<strong id="round-number">1</strong></span>
+            </div>
           </div>
 
           <div class="duel-players">
@@ -78,7 +84,19 @@
             <span class="turn-icon" id="turn-icon" aria-hidden="true"></span>
             <strong id="turn-name">Player 1</strong>
           </div>
-          <div class="duel-bar" aria-hidden="true"><span></span></div>
+          <div class="duel-bar" id="duel-bar" aria-hidden="true"><span id="duel-bar-fill"></span></div>
+        </div>
+
+        <!-- Tournament Series Progress Bar (visible in First to 3 / 5 mode) -->
+        <div class="series-bar" id="series-bar" hidden>
+          <div class="series-head">
+            <span class="series-tag">🏆 <span id="series-label">FIRST TO 3</span></span>
+            <span class="series-score" id="series-score">0 – 0</span>
+          </div>
+          <div class="series-pips-row">
+            <div class="series-pips" id="series-pips-p1"></div>
+            <div class="series-pips" id="series-pips-p2"></div>
+          </div>
         </div>
 
         <!-- Post-Round Quick Actions (shown after closing modal via View Board) -->
@@ -200,6 +218,14 @@
       <!-- Giant Centered Neon Brick Board (Uses Full Viewport Height!) -->
       <main class="arena-main">
         <div class="board-shell" id="board-shell">
+          <!-- Physical Arcade Corner Mounting Pins -->
+          <span class="shell-pin pin-tl" aria-hidden="true"></span>
+          <span class="shell-pin pin-tr" aria-hidden="true"></span>
+          <span class="shell-pin pin-bl" aria-hidden="true"></span>
+          <span class="shell-pin pin-br" aria-hidden="true"></span>
+          <!-- AI Thinking Scan Overlays (non-blocking) -->
+          <span class="ai-scan-ring" aria-hidden="true"></span>
+          <span class="ai-scan-line" aria-hidden="true"></span>
           <div class="board-grid" id="board-grid" role="grid" aria-label="Tic Tac Toe Grid">
             <button type="button" class="box" data-index="0" aria-label="Cell 1"></button>
             <button type="button" class="box" data-index="1" aria-label="Cell 2"></button>
@@ -293,6 +319,37 @@
               </div>
             </div>
 
+            <div class="sm-section-title">Game Rules &amp; Twist</div>
+
+            <div class="field-group">
+              <span class="field-label">Board Rules</span>
+              <div class="seg-group">
+                <button type="button" class="seg-btn" data-draft-rule="classic">Classic (Draws OK)</button>
+                <button type="button" class="seg-btn" data-draft-rule="infinite">Infinite (3-Mark)</button>
+              </div>
+            </div>
+
+            <div class="field-group">
+              <span class="field-label">Tournament Mode</span>
+              <div class="seg-group seg-3">
+                <button type="button" class="seg-btn" data-draft-series="0">Endless</button>
+                <button type="button" class="seg-btn" data-draft-series="3">First to 3</button>
+                <button type="button" class="seg-btn" data-draft-series="5">First to 5</button>
+              </div>
+            </div>
+
+            <div class="field-group">
+              <span class="field-label">Blitz Turn Timer</span>
+              <div class="seg-group seg-4">
+                <button type="button" class="seg-btn" data-draft-timer="0">Off</button>
+                <button type="button" class="seg-btn" data-draft-timer="5">5s</button>
+                <button type="button" class="seg-btn" data-draft-timer="10">10s</button>
+                <button type="button" class="seg-btn" data-draft-timer="15">15s</button>
+              </div>
+            </div>
+
+            <div class="sm-section-title">Visuals &amp; Audio</div>
+
             <div class="field-group">
               <span class="field-label">Neon Theme Preset</span>
               <div class="theme-grid">
@@ -313,6 +370,63 @@
                   <span>Inferno Ice</span>
                 </button>
               </div>
+            </div>
+
+            <div class="field-group">
+              <span class="field-label">Board Surface Texture</span>
+              <div class="texture-grid" role="group" aria-label="Board texture">
+                <button type="button" class="texture-chip" data-draft-texture="brick">
+                  <span class="tex-preview tex-brick" aria-hidden="true"></span>
+                  <span>Dark Brick</span>
+                </button>
+                <button type="button" class="texture-chip" data-draft-texture="carbon">
+                  <span class="tex-preview tex-carbon" aria-hidden="true"></span>
+                  <span>Carbon Fiber</span>
+                </button>
+                <button type="button" class="texture-chip" data-draft-texture="obsidian">
+                  <span class="tex-preview tex-obsidian" aria-hidden="true"></span>
+                  <span>Obsidian</span>
+                </button>
+                <button type="button" class="texture-chip" data-draft-texture="grid">
+                  <span class="tex-preview tex-grid" aria-hidden="true"></span>
+                  <span>Grid Glass</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="field-group">
+              <span class="field-label">Background Animation</span>
+              <div class="seg-group seg-3">
+                <button type="button" class="seg-btn" data-draft-bg="high">High</button>
+                <button type="button" class="seg-btn" data-draft-bg="subtle">Subtle</button>
+                <button type="button" class="seg-btn" data-draft-bg="static">Static</button>
+              </div>
+            </div>
+
+            <div class="field-group">
+              <span class="field-label">Sound Pack</span>
+              <div class="seg-group seg-3">
+                <button type="button" class="seg-btn" data-draft-sfx="arcade">Arcade</button>
+                <button type="button" class="seg-btn" data-draft-sfx="glass">Soft Glass</button>
+                <button type="button" class="seg-btn" data-draft-sfx="retro">Retro 8-Bit</button>
+              </div>
+            </div>
+
+            <div class="toggle-row">
+              <div class="toggle-meta">
+                <span class="toggle-title">Keycap Hints (1–9)</span>
+                <span class="toggle-note">Show subtle cell numbers on empty tiles</span>
+              </div>
+              <button
+                type="button"
+                class="switch-btn"
+                id="draft-hints-toggle"
+                role="switch"
+                aria-checked="true"
+                aria-label="Toggle 1 to 9 keycap hints"
+              >
+                <span class="switch-thumb" aria-hidden="true"></span>
+              </button>
             </div>
 
             <div class="danger-row">

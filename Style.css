@@ -33,6 +33,57 @@
 
   /* Realistic Dark Blue-Black Brick Wall Pattern */
   --brick-svg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='40' viewBox='0 0 64 40'%3E%3Crect width='64' height='40' fill='%23050814'/%3E%3Crect x='1' y='1' width='30' height='18' rx='2' fill='%230d1528'/%3E%3Crect x='33' y='1' width='30' height='18' rx='2' fill='%230b1223'/%3E%3Crect x='-15' y='21' width='30' height='18' rx='2' fill='%230c1325'/%3E%3Crect x='17' y='21' width='30' height='18' rx='2' fill='%230e172c'/%3E%3Crect x='49' y='21' width='30' height='18' rx='2' fill='%230b1222'/%3E%3Cline x1='2' y1='2.5' x2='30' y2='2.5' stroke='rgba(255,255,255,0.06)' stroke-width='1'/%3E%3Cline x1='34' y1='2.5' x2='62' y2='2.5' stroke='rgba(255,255,255,0.045)' stroke-width='1'/%3E%3Cline x1='18' y1='22.5' x2='46' y2='22.5' stroke='rgba(255,255,255,0.055)' stroke-width='1'/%3E%3C/svg%3E");
+
+  /* Carbon Fiber Twill Pattern */
+  --carbon-bg:
+    linear-gradient(27deg, #0b1020 5px, transparent 5px) 0 5px,
+    linear-gradient(207deg, #0b1020 5px, transparent 5px) 10px 0px,
+    linear-gradient(27deg, #131b31 5px, transparent 5px) 0px 10px,
+    linear-gradient(207deg, #131b31 5px, transparent 5px) 10px 5px,
+    linear-gradient(90deg, #080c19 10px, transparent 10px),
+    linear-gradient(#090e1c 25%, #060914 25%, #060914 50%, transparent 50%, transparent 75%, #0f162a 75%, #0f162a);
+
+  /* Brushed Obsidian Slate Pattern */
+  --obsidian-bg:
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.018) 0px,
+      rgba(255, 255, 255, 0.018) 1px,
+      transparent 1px,
+      transparent 4px
+    ),
+    repeating-linear-gradient(
+      0deg,
+      rgba(255, 255, 255, 0.012) 0px,
+      rgba(255, 255, 255, 0.012) 2px,
+      transparent 2px,
+      transparent 12px
+    ),
+    linear-gradient(155deg, #121826 0%, #070a14 55%, #0d1322 100%);
+
+  /* Architectural Grid Glass Pattern */
+  --grid-svg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23050a18'/%3E%3Cpath d='M 32 0 L 0 0 0 32' fill='none' stroke='rgba(148,163,184,0.16)' stroke-width='0.9'/%3E%3Ccircle cx='0' cy='0' r='1.3' fill='rgba(255,255,255,0.28)'/%3E%3C/svg%3E");
+
+  /* Active Board Texture Token */
+  --surface-img: var(--brick-svg);
+  --surface-size: 64px 40px;
+}
+
+body[data-texture='brick'] {
+  --surface-img: var(--brick-svg);
+  --surface-size: 56px 35px;
+}
+body[data-texture='carbon'] {
+  --surface-img: var(--carbon-bg);
+  --surface-size: 20px 20px;
+}
+body[data-texture='obsidian'] {
+  --surface-img: var(--obsidian-bg);
+  --surface-size: auto;
+}
+body[data-texture='grid'] {
+  --surface-img: var(--grid-svg);
+  --surface-size: 26px 26px;
 }
 
 body[data-turn='p1'] {
@@ -270,33 +321,19 @@ input:focus-visible {
   flex-shrink: 0;
 }
 
-.bm-o {
-  width: 17px;
-  height: 17px;
-  border-radius: 50%;
-  border: 3px solid var(--p1-color);
-  box-shadow: 0 0 11px var(--p1-color), inset 0 0 5px var(--p1-color);
+.brand-icon {
+  width: 22px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
 }
-
-.bm-x {
-  position: relative;
-  width: 17px;
-  height: 17px;
-}
-.bm-x::before,
-.bm-x::after {
-  content: '';
-  position: absolute;
-  top: 50%;
-  left: 0;
+.brand-icon svg {
   width: 100%;
-  height: 3px;
-  border-radius: 3px;
-  background: var(--p2-color);
-  box-shadow: 0 0 11px var(--p2-color);
+  height: 100%;
+  overflow: visible;
 }
-.bm-x::before { transform: translateY(-50%) rotate(45deg); }
-.bm-x::after { transform: translateY(-50%) rotate(-45deg); }
 
 .brand-text {
   display: flex;
@@ -800,22 +837,101 @@ input:focus-visible {
   overflow: hidden;
 }
 
-/* Stationary Neon Brick Game Board — HUGE & Crisp! */
+/* Stationary Neon Arcade Board — HUGE, Crisp & Tactile Glass Frame! */
 .board-shell {
   --board-size: clamp(250px, min(calc(100vw - 348px), calc(100dvh - 36px)), 700px);
   position: relative;
   width: var(--board-size);
   height: var(--board-size);
-  padding: clamp(10px, 2vmin, 18px);
+  padding: clamp(12px, 2.3vmin, 22px);
   border-radius: clamp(20px, 3.2vmin, 30px);
   background-color: #03060f;
-  background-image: var(--brick-svg);
-  background-size: 74px 46px;
-  border: 1.5px solid rgba(255, 255, 255, 0.16);
+  background-image: var(--surface-img);
+  background-size: var(--surface-size);
+  border: 1.5px solid rgba(255, 255, 255, 0.22);
   box-shadow:
     0 24px 65px -16px rgba(0, 0, 0, 0.94),
-    0 0 46px -18px rgba(var(--turn-rgb), 0.45);
-  transition: box-shadow 0.4s var(--ease-out);
+    0 0 46px -18px rgba(var(--turn-rgb), 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.26),
+    inset 0 -2px 12px rgba(0, 0, 0, 0.85);
+  transition: box-shadow 0.4s var(--ease-out), border-color 0.35s ease;
+  overflow: hidden;
+}
+
+/* Physical Arcade Brushed Corner Mounting Pins */
+.shell-pin {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 32% 32%, #f1f5f9 0%, #64748b 52%, #0f172a 100%);
+  box-shadow:
+    0 1px 3px rgba(0, 0, 0, 0.9),
+    0 0 0 1.5px rgba(255, 255, 255, 0.14),
+    0 0 8px rgba(var(--turn-rgb), 0.45);
+  pointer-events: none;
+  z-index: 12;
+  transition: box-shadow 0.4s ease;
+}
+.pin-tl { top: 9px; left: 9px; }
+.pin-tr { top: 9px; right: 9px; }
+.pin-bl { bottom: 9px; left: 9px; }
+.pin-br { bottom: 9px; right: 9px; }
+
+/* AI Thinking Scan Effects (Border Glow Ring + Horizontal Laser Sweep) */
+.ai-scan-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 11;
+  opacity: 0;
+  border: 2px solid transparent;
+  transition: opacity 0.25s ease;
+}
+.ai-scan-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 36%;
+  top: -36%;
+  pointer-events: none;
+  z-index: 9;
+  opacity: 0;
+  background: linear-gradient(
+    to bottom,
+    transparent 0%,
+    rgba(var(--p2-rgb), 0.08) 55%,
+    rgba(var(--p2-rgb), 0.32) 96%,
+    rgba(255, 255, 255, 0.65) 100%
+  );
+  transition: opacity 0.25s ease;
+}
+
+.board-shell.is-ai-thinking {
+  border-color: rgba(var(--p2-rgb), 0.85);
+  box-shadow:
+    0 24px 65px -16px rgba(0, 0, 0, 0.94),
+    0 0 42px -4px rgba(var(--p2-rgb), 0.72),
+    inset 0 0 28px rgba(var(--p2-rgb), 0.18);
+}
+.board-shell.is-ai-thinking .ai-scan-ring {
+  opacity: 1;
+  border-color: rgba(var(--p2-rgb), 0.9);
+  animation: ai-ring-pulse 0.72s ease-in-out infinite alternate;
+}
+.board-shell.is-ai-thinking .ai-scan-line {
+  opacity: 1;
+  animation: ai-laser-sweep 0.95s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+}
+
+@keyframes ai-ring-pulse {
+  0% { box-shadow: inset 0 0 10px rgba(var(--p2-rgb), 0.25); }
+  100% { box-shadow: inset 0 0 32px rgba(var(--p2-rgb), 0.75); }
+}
+@keyframes ai-laser-sweep {
+  0% { top: -36%; }
+  100% { top: 100%; }
 }
 
 .board-grid {
@@ -828,7 +944,7 @@ input:focus-visible {
   gap: clamp(8px, 1.8vmin, 12px);
 }
 
-/* Static Hit-Box Neon Glass Tiles */
+/* Static Hit-Box Neon Glass Tiles with Diagonal Glass Reflection Sheen! */
 .box {
   position: relative;
   width: 100%;
@@ -838,15 +954,79 @@ input:focus-visible {
   align-items: center;
   justify-content: center;
   background-color: #050a18;
-  background-image: var(--brick-svg);
-  background-size: 56px 35px;
-  background-position: center;
+  background-image:
+    linear-gradient(
+      135deg,
+      rgba(255, 255, 255, 0.13) 0%,
+      rgba(255, 255, 255, 0.03) 22%,
+      transparent 38%,
+      transparent 82%,
+      rgba(255, 255, 255, 0.05) 100%
+    ),
+    var(--surface-img);
+  background-size: 100% 100%, var(--surface-size);
+  background-position: center, center;
   border: 2px solid rgba(255, 255, 255, 0.36);
   box-shadow:
     0 0 10px rgba(255, 255, 255, 0.08),
-    inset 0 0 22px rgba(0, 0, 0, 0.72),
-    inset 0 1px 0 rgba(255, 255, 255, 0.35);
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.45),
+    inset 0 -2px 8px rgba(0, 0, 0, 0.7),
+    inset 0 0 22px rgba(0, 0, 0, 0.72);
   transition: border-color 0.18s ease, box-shadow 0.22s ease;
+}
+
+/* Draw Border Sweep across all 9 tiles (diagonal wave!) */
+.board-shell.is-draw .box {
+  animation: draw-border-wave 1.15s var(--ease-out) both;
+}
+.board-shell.is-draw .box:nth-child(1) { animation-delay: 0ms; }
+.board-shell.is-draw .box:nth-child(2),
+.board-shell.is-draw .box:nth-child(4) { animation-delay: 90ms; }
+.board-shell.is-draw .box:nth-child(3),
+.board-shell.is-draw .box:nth-child(5),
+.board-shell.is-draw .box:nth-child(7) { animation-delay: 180ms; }
+.board-shell.is-draw .box:nth-child(6),
+.board-shell.is-draw .box:nth-child(8) { animation-delay: 270ms; }
+.board-shell.is-draw .box:nth-child(9) { animation-delay: 360ms; }
+
+@keyframes draw-border-wave {
+  0% {
+    border-color: rgba(255, 255, 255, 0.4);
+  }
+  42% {
+    border-color: #ffffff;
+    box-shadow:
+      0 0 26px rgba(226, 232, 240, 0.8),
+      inset 0 0 36px rgba(226, 232, 240, 0.34);
+  }
+  100% {
+    border-color: rgba(226, 232, 240, 0.72);
+    box-shadow:
+      0 0 12px rgba(203, 213, 225, 0.35),
+      inset 0 0 22px rgba(148, 163, 184, 0.16);
+  }
+}
+
+/* Subtle 1-9 Keycap Hint Badge in Bottom-Right of Empty Cells */
+.key-hint {
+  position: absolute;
+  bottom: clamp(6px, 1.3vmin, 11px);
+  right: clamp(8px, 1.6vmin, 13px);
+  font-family: var(--font-display);
+  font-size: clamp(10px, 1.5vmin, 13px);
+  font-weight: 700;
+  color: #e2e8f0;
+  opacity: 0.22;
+  pointer-events: none;
+  z-index: 2;
+  line-height: 1;
+  transition: opacity 0.18s ease;
+}
+.box:not(:disabled):hover .key-hint {
+  opacity: 0.55;
+}
+body[data-hints='off'] .key-hint {
+  display: none;
 }
 
 .box::before {
@@ -863,8 +1043,8 @@ input:focus-visible {
 .box::after {
   content: '';
   position: absolute;
-  top: -10px;
-  left: -10px;
+  top: -7px;
+  left: -7px;
   width: 22px;
   height: 22px;
   pointer-events: none;
@@ -1065,9 +1245,9 @@ input:focus-visible {
 /* White Glowing Strike-Through Win Beam */
 .win-beam-svg {
   position: absolute;
-  inset: clamp(10px, 2vmin, 18px);
-  width: calc(100% - clamp(20px, 4vmin, 36px));
-  height: calc(100% - clamp(20px, 4vmin, 36px));
+  inset: clamp(12px, 2.3vmin, 22px);
+  width: calc(100% - clamp(24px, 4.6vmin, 44px));
+  height: calc(100% - clamp(24px, 4.6vmin, 44px));
   pointer-events: none;
   z-index: 10;
   overflow: visible;
@@ -1411,6 +1591,93 @@ kbd {
   flex-shrink: 0;
 }
 
+/* Board Texture Picker Chips */
+.texture-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.texture-chip {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 10px;
+  border-radius: 11px;
+  background: var(--bg-input);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-soft);
+  transition: border-color 0.18s ease, color 0.18s ease, background 0.18s ease;
+}
+.texture-chip:hover { color: #fff; border-color: rgba(255, 255, 255, 0.28); }
+.texture-chip.is-active {
+  color: #fff;
+  border-color: rgba(255, 255, 255, 0.72);
+  background: rgba(255, 255, 255, 0.09);
+}
+.tex-preview {
+  width: 30px;
+  height: 22px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  flex-shrink: 0;
+  background-color: #050a18;
+}
+.tex-brick { background-image: var(--brick-svg); background-size: 28px 18px; }
+.tex-carbon { background-image: var(--carbon-bg); background-size: 12px 12px; }
+.tex-obsidian { background-image: var(--obsidian-bg); background-size: auto; }
+.tex-grid { background-image: var(--grid-svg); background-size: 14px 14px; }
+
+/* Settings Toggle Switch (Keycap Hints 1-9) */
+.toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(5, 9, 20, 0.65);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+.toggle-meta {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+.toggle-title { font-size: 13px; font-weight: 600; color: #fff; }
+.toggle-note { font-size: 11px; color: var(--text-muted); }
+
+.switch-btn {
+  position: relative;
+  width: 44px;
+  height: 24px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  flex-shrink: 0;
+  transition: background 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
+}
+.switch-thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #cbd5e1;
+  transition: transform 0.24s var(--ease-pop), background 0.22s ease;
+}
+.switch-btn[aria-checked='true'] {
+  background: rgba(var(--turn-rgb), 0.38);
+  border-color: var(--turn-color);
+  box-shadow: 0 0 12px -2px rgba(var(--turn-rgb), 0.75);
+}
+.switch-btn[aria-checked='true'] .switch-thumb {
+  transform: translateX(20px);
+  background: #ffffff;
+}
+
 .danger-row {
   display: flex;
   align-items: center;
@@ -1462,8 +1729,8 @@ kbd {
   justify-content: center;
   padding: 15px;
   background-color: #050a18;
-  background-image: var(--brick-svg);
-  background-size: 46px 29px;
+  background-image: var(--surface-img);
+  background-size: var(--surface-size);
   border: 2px solid rgba(255, 255, 255, 0.78);
 }
 .preview-tile svg { width: 100%; height: 100%; overflow: visible; }
@@ -1483,8 +1750,8 @@ kbd {
   align-items: center;
   justify-content: center;
   background-color: #060b18;
-  background-image: var(--brick-svg);
-  background-size: 42px 26px;
+  background-image: var(--surface-img);
+  background-size: var(--surface-size);
   border: 1.5px solid rgba(255, 255, 255, 0.14);
   transition: border-color 0.18s ease, box-shadow 0.2s ease, opacity 0.18s ease;
 }
@@ -1703,8 +1970,8 @@ kbd {
   border-radius: 26px;
   text-align: center;
   background-color: #060b18;
-  background-image: var(--brick-svg);
-  background-size: 64px 40px;
+  background-image: var(--surface-img);
+  background-size: var(--surface-size);
   border: 2px solid rgba(255, 255, 255, 0.78);
   box-shadow:
     0 28px 80px rgba(0, 0, 0, 0.92),
