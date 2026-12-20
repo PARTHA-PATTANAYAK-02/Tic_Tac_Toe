@@ -1,164 +1,1444 @@
-let boxes = document.querySelectorAll(".box");
-let reset_btn = document.querySelector(".refresh"); //
-let nextRound = document.querySelector(".btn2"); //
-let quite = document.querySelector(".btn1"); //
-let turn = document.querySelector(".turn");
-let show_winner = document.querySelector(".blank");
-let win_msg = document.querySelector(".winner");
-let pl1 = document.querySelector(".Player1 p");
-let pl2 = document.querySelector(".Player2 p");
-let dr = document.querySelector(".Draw .ds");
-let player1 = document.querySelector(".Player1");
-let player2 = document.querySelector(".Player2");
-let player_draw = document.querySelector(".Draw");
-let turnO = true;
-let count = 0;
-let playerX_Score = 0;
-let playerO_score = 0;
-let draw = 0;
-const winPatterns = [
-  [0, 1, 2],
-  [0, 3, 6],
-  [0, 4, 8],
-  [1, 4, 7],
-  [2, 5, 8],
-  [2, 4, 6],
-  [3, 4, 5],
-  [6, 7, 8],
-];
-const resetGame = () => {
-  turnO = true;
-  count = 0;
-  playerO_score = 0;
-  playerX_Score = 0;
-  draw = 0;
-  pl1.innerText = playerX_Score;
-  pl2.innerText = playerO_score;
-  dr.innerText = draw;
-  enable_btn_after_win_if_want();
-};
-const nextRoundGame = () => {
-  turnO = true;
-  count = 0;
-  enable_btn_after_win_if_want();
-  show_winner.classList.add("hide");
-  document.querySelector(".You-win").innerText = "You Win 🎉";
-};
-boxes.forEach((box) => {
-  box.addEventListener("click", () => {
-    if (turnO) {
-      box.innerHTML = '<i class="fa-solid fa-o i2"></i>';
-      turnO = false;
-      turn.innerHTML = '<i class="fa-solid fa-x i1"></i><p>Turn</p>';
-    } else {
-      box.innerHTML = '<i class="fa-solid fa-x i1"></i>';
-      turnO = true;
-      turn.innerHTML = '<i class="fa-solid fa-o i2"></i><p>Turn</p>';
-    }
-    box.disabled = true;
-    count++;
-    let isWinner = checkWinner();
-    if (count === 9 && !isWinner) {
-      draw++;
-      dr.innerText = draw;
-      gameDraw();
-    }
-  });
-});
-const disable_btn_after_win = () => {
-  for (let box of boxes) {
-    box.disabled = true;
+/* ==========================================================================
+   TIC-TAC-TOE — Neon Brick Arcade Engine
+   Zero-scroll main arena + Tabbed Settings Popup with Draft & Save Changes
+   ========================================================================== */
+
+(() => {
+  'use strict';
+
+  const STORAGE_KEY = 'ttt_neon_brick_state_v2';
+
+  const NEON_COLORS = [
+    { id: 'blue', name: 'Electric Blue', hex: '#00b4ff', core: '#d4f4ff', rgb: '0, 180, 255' },
+    { id: 'red', name: 'Crimson Red', hex: '#ff2a4b', core: '#ffd4dc', rgb: '255, 42, 75' },
+    { id: 'cyan', name: 'Cyber Mint', hex: '#00f5c4', core: '#d2fff5', rgb: '0, 245, 196' },
+    { id: 'gold', name: 'Solar Gold', hex: '#ffd60a', core: '#fff7c4', rgb: '255, 214, 10' },
+    { id: 'pink', name: 'Hot Pink', hex: '#ff2e97', core: '#ffd1ea', rgb: '255, 46, 151' },
+    { id: 'violet', name: 'Ultraviolet', hex: '#9d4edd', core: '#eed9ff', rgb: '157, 78, 221' },
+    { id: 'green', name: 'Neon Lime', hex: '#39ff14', core: '#dcffd4', rgb: '57, 255, 20' },
+    { id: 'orange', name: 'Lava Orange', hex: '#ff6b1a', core: '#ffe0cc', rgb: '255, 107, 26' },
+  ];
+
+  const THEMES = {
+    classic: { p1: 'blue', p2: 'red' },
+    cyber: { p1: 'cyan', p2: 'gold' },
+    vapor: { p1: 'violet', p2: 'pink' },
+    inferno: { p1: 'blue', p2: 'orange' },
+  };
+
+  const NEON_ICONS = [
+    { id: 'ring', label: 'Ring (O)', markup: () => `<circle class="draw-seg" pathLength="100" cx="50" cy="50" r="33" fill="none" />` },
+    { id: 'cross', label: 'Cross (X)', markup: () => `<line class="draw-seg" pathLength="100" x1="22" y1="22" x2="78" y2="78" /><line class="draw-seg draw-seg-2" pathLength="100" x1="78" y1="22" x2="22" y2="78" />` },
+    { id: 'star', label: 'Star', markup: () => `<polygon class="draw-seg" pathLength="100" fill="none" points="50,12 61,37 88,39 67,56 74,83 50,69 26,83 33,56 12,39 39,37" />` },
+    { id: 'heart', label: 'Heart', markup: () => `<path class="draw-seg" pathLength="100" fill="none" d="M50 82 C20 62 12 42 18 28 C24 14 42 15 50 30 C58 15 76 14 82 28 C88 42 80 62 50 82 Z" />` },
+    { id: 'bolt', label: 'Lightning', markup: () => `<polygon class="draw-seg" pathLength="100" fill="none" points="58,10 22,55 48,55 42,90 78,45 52,45" />` },
+    { id: 'crown', label: 'Crown', markup: () => `<path class="draw-seg" pathLength="100" fill="none" d="M16 74 L14 34 L34 50 L50 22 L66 50 L86 34 L84 74 Z" />` },
+    { id: 'diamond', label: 'Diamond', markup: () => `<polygon class="draw-seg" pathLength="100" fill="none" points="50,12 86,50 50,88 14,50" />` },
+    { id: 'triangle', label: 'Triangle', markup: () => `<polygon class="draw-seg" pathLength="100" fill="none" points="50,14 86,80 14,80" />` },
+  ];
+
+  const WIN_PATTERNS = [
+    [0, 1, 2], [3, 4, 5], [6, 7, 8],
+    [0, 3, 6], [1, 4, 7], [2, 5, 8],
+    [0, 4, 8], [2, 4, 6],
+  ];
+
+  const getColorObj = (id) => NEON_COLORS.find((c) => c.id === id) || NEON_COLORS[0];
+  const getIconObj = (id) => NEON_ICONS.find((i) => i.id === id) || NEON_ICONS[0];
+
+  function renderNeonSVG(iconId, colorObj, { compact = false, animate = false } = {}) {
+    const geom = getIconObj(iconId).markup();
+    const glowW = compact ? 15 : 22;
+    const tubeW = compact ? 10 : 12.5;
+    const coreW = compact ? 3.5 : 4.2;
+    const blur = compact ? 3 : 5;
+    const cls = animate ? ` class="neon-svg-draw icon-${iconId}"` : '';
+
+    return `
+      <svg${cls} viewBox="0 0 100 100" aria-hidden="true">
+        <g stroke="${colorObj.hex}" stroke-width="${glowW}" stroke-linecap="round" stroke-linejoin="round" opacity="0.48" style="filter: blur(${blur}px)">${geom}</g>
+        <g stroke="${colorObj.hex}" stroke-width="${tubeW}" stroke-linecap="round" stroke-linejoin="round">${geom}</g>
+        <g stroke="${colorObj.core}" stroke-width="${coreW}" stroke-linecap="round" stroke-linejoin="round" opacity="0.95">${geom}</g>
+      </svg>
+    `;
   }
-};
 
-const enable_btn_after_win_if_want = () => {
-  for (let box of boxes) {
-    box.disabled = false;
-    box.innerHTML = "";
+  // ---- Persistent State ----
+  const defaultState = {
+    theme: 'classic',
+    mode: 'pvp',
+    difficulty: 'smart',
+    starter: 'p1',
+    lastRoundStarter: 'p1',
+    sound: true,
+    names: { p1: 'Player 1', p2: 'Player 2' },
+    icons: { p1: 'ring', p2: 'cross' },
+    colors: { p1: 'blue', p2: 'red' },
+    scores: { p1: 0, p2: 0, draw: 0 },
+    round: 1,
+    streak: { player: null, count: 0 },
+    bestStreak: { player: null, name: '', count: 0 },
+    fastestWin: null,
+    totalMovesPlayed: 0,
+    finishedRounds: 0,
+    history: [],
+  };
+
+  function loadState() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return structuredClone(defaultState);
+      const parsed = JSON.parse(raw);
+      return {
+        ...structuredClone(defaultState),
+        ...parsed,
+        names: { ...defaultState.names, ...(parsed.names || {}) },
+        icons: { ...defaultState.icons, ...(parsed.icons || {}) },
+        colors: { ...defaultState.colors, ...(parsed.colors || {}) },
+        scores: { ...defaultState.scores, ...(parsed.scores || {}) },
+        streak: { ...defaultState.streak, ...(parsed.streak || {}) },
+        bestStreak: { ...defaultState.bestStreak, ...(parsed.bestStreak || {}) },
+        history: Array.isArray(parsed.history) ? parsed.history.slice(0, 25) : [],
+      };
+    } catch {
+      return structuredClone(defaultState);
+    }
   }
-};
-const showWinner = (winner) => {
-  win_msg.innerHTML = `${winner}<p>TAKES THE ROUND</p>`;
-  show_winner.classList.remove("hide");
-  disable_btn_after_win();
-};
-const gameDraw = () => {
-  win_msg.innerHTML = "<p>Game was Draw</p>";
-  show_winner.classList.remove("hide");
-  document.querySelector(".You-win").innerText = "😏😏";
-  player_draw.classList.add("Gray");
-  player1.classList.remove("green", "red");
-  player2.classList.remove("green", "red");
-  player1.querySelector("i").style.color = "#00ffb3";
-  player2.querySelector("i").style.color = "#DFFF00";
-  player1.style.color = "white";
-  player2.style.color = "white";
-  disable_btn_after_win();
-};
 
-const checkWinner = () => {
-  for (let pattern of winPatterns) {
-    let pos1 = boxes[pattern[0]].innerHTML;
-    let pos2 = boxes[pattern[1]].innerHTML;
-    let pos3 = boxes[pattern[2]].innerHTML;
+  let state = loadState();
+  function saveState() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch { /* ignore */ }
+  }
 
-    if (pos1 != "" && pos2 != "" && pos3 != "") {
-      if (pos1 === pos2 && pos2 === pos3) {
-        showWinner(pos1);
-        if (pos1 === `<i class="fa-solid fa-x i1"></i>`) {
-          playerX_Score++;
-          pl1.innerText = playerX_Score;
-          player1.classList.add("green");
-          player1.classList.remove("red");
-          player1.querySelector("i").style.color = "black";
-          player1.style.color = "black";
-          player2.classList.remove("green");
-          player2.classList.add("red");
-          player_draw.classList.remove("Gray");
-        } else if (pos1 === `<i class="fa-solid fa-o i2"></i>`) {
-          playerO_score++;
-          pl2.innerText = playerO_score;
-          player2.classList.add("green");
-          player2.classList.remove("red");
-          player2.querySelector("i").style.color = "black";
-          player2.style.color = "black";
-          player1.classList.remove("green");
-          player1.classList.add("red");
-          player_draw.classList.remove("Gray");
+  // ---- Runtime Match & Draft State ----
+  let board = Array(9).fill(null);
+  let moveStack = [];
+  let currentTurn = state.starter === 'p2' ? 'p2' : 'p1';
+  let gameOver = false;
+  let roundResult = null; // null | 'p1' | 'p2' | 'draw'
+  let aiBusy = false;
+  let aiTimer = null;
+  let winTimer = null;
+  let toastTimer = null;
+
+  // Draft object used inside Settings popup (applied ONLY on Save Changes!)
+  let draft = null;
+  let draftSnapshot = '';
+  let editingPlayer = 'p1';
+
+  // ---- DOM Elements ----
+  const body = document.body;
+  const modeTag = document.getElementById('mode-tag');
+  const streakChip = document.getElementById('streak-chip');
+  const streakValue = document.getElementById('streak-value');
+  const streakHolder = document.getElementById('streak-holder');
+  const btnNewMatch = document.getElementById('btn-new-match');
+  const soundBtn = document.getElementById('sound-btn');
+  const openSettingsBtn = document.getElementById('open-settings-btn');
+
+  const turnDuel = document.getElementById('turn-duel');
+  const duelP1 = document.getElementById('duel-p1');
+  const duelP2 = document.getElementById('duel-p2');
+  const duelBadgeP1 = document.getElementById('duel-badge-p1');
+  const duelBadgeP2 = document.getElementById('duel-badge-p2');
+  const duelIconP1 = document.getElementById('duel-icon-p1');
+  const duelIconP2 = document.getElementById('duel-icon-p2');
+  const duelNameP1 = document.getElementById('duel-name-p1');
+  const duelNameP2 = document.getElementById('duel-name-p2');
+
+  const turnIcon = document.getElementById('turn-icon');
+  const turnName = document.getElementById('turn-name');
+  const turnStatus = document.getElementById('turn-status');
+  const postRoundBar = document.getElementById('post-round-bar');
+  const sideNewMatch = document.getElementById('side-new-match');
+  const sideNextRound = document.getElementById('side-next-round');
+  const roundNumber = document.getElementById('round-number');
+  const btnUndo = document.getElementById('btn-undo');
+  const btnRefresh = document.getElementById('btn-refresh');
+
+  const boardShell = document.getElementById('board-shell');
+  const boxes = Array.from(document.querySelectorAll('.box'));
+  const winBeamSvg = document.getElementById('win-beam-svg');
+  const beamOuter = document.getElementById('beam-outer');
+  const beamMid = document.getElementById('beam-mid');
+  const beamCore = document.getElementById('beam-core');
+
+  const cardP1 = document.getElementById('card-p1');
+  const cardP2 = document.getElementById('card-p2');
+  const scoreIconP1 = document.getElementById('score-icon-p1');
+  const scoreIconP2 = document.getElementById('score-icon-p2');
+  const scoreNameP1 = document.getElementById('score-name-p1');
+  const scoreNameP2 = document.getElementById('score-name-p2');
+  const scoreP1 = document.getElementById('score-p1');
+  const scoreP2 = document.getElementById('score-p2');
+  const scoreDraw = document.getElementById('score-draw');
+  const winpctP1 = document.getElementById('winpct-p1');
+  const winpctP2 = document.getElementById('winpct-p2');
+
+  // Settings Modal Elements
+  const settingsBackdrop = document.getElementById('settings-backdrop');
+  const settingsClose = document.getElementById('settings-close');
+  const settingsCancel = document.getElementById('settings-cancel');
+  const settingsSave = document.getElementById('settings-save');
+  const smDirtyHint = document.getElementById('sm-dirty-hint');
+
+  const draftNameP1 = document.getElementById('draft-name-p1');
+  const draftNameP2 = document.getElementById('draft-name-p2');
+  const draftDotP1 = document.getElementById('draft-dot-p1');
+  const draftDotP2 = document.getElementById('draft-dot-p2');
+  const draftDiffGroup = document.getElementById('draft-diff-group');
+  const btnResetScores = document.getElementById('btn-reset-scores');
+  const btnFactoryReset = document.getElementById('btn-factory-reset');
+
+  const draftPreviewP1 = document.getElementById('draft-preview-p1');
+  const draftPreviewP2 = document.getElementById('draft-preview-p2');
+  const draftPreviewLblP1 = document.getElementById('draft-preview-lbl-p1');
+  const draftPreviewLblP2 = document.getElementById('draft-preview-lbl-p2');
+  const editTabP1 = document.getElementById('edit-tab-p1');
+  const editTabP2 = document.getElementById('edit-tab-p2');
+  const iconPickerGrid = document.getElementById('icon-picker-grid');
+  const colorPickerRow = document.getElementById('color-picker-row');
+  const btnSwapDraft = document.getElementById('btn-swap-draft');
+
+  // Stats inside Settings Modal
+  const statTotal = document.getElementById('stat-total');
+  const statBestStreak = document.getElementById('stat-best-streak');
+  const statBestHolder = document.getElementById('stat-best-holder');
+  const statFastest = document.getElementById('stat-fastest');
+  const statAvgMoves = document.getElementById('stat-avg-moves');
+  const ratioLabelP1 = document.getElementById('ratio-label-p1');
+  const ratioLabelDraw = document.getElementById('ratio-label-draw');
+  const ratioLabelP2 = document.getElementById('ratio-label-p2');
+  const ratioSegP1 = document.getElementById('ratio-seg-p1');
+  const ratioSegDraw = document.getElementById('ratio-seg-draw');
+  const ratioSegP2 = document.getElementById('ratio-seg-p2');
+  const btnClearHistory = document.getElementById('btn-clear-history');
+  const historyList = document.getElementById('history-list');
+
+  // Win Modal Elements
+  const winBackdrop = document.getElementById('win-backdrop');
+  const winModal = document.getElementById('win-modal');
+  const winClose = document.getElementById('win-close');
+  const winTag = document.getElementById('win-tag');
+  const winIcon = document.getElementById('win-icon');
+  const winTitle = document.getElementById('win-title');
+  const winSub = document.getElementById('win-sub');
+  const winView = document.getElementById('win-view');
+  const winNewMatch = document.getElementById('win-new-match');
+  const winNext = document.getElementById('win-next');
+
+  const toastEl = document.getElementById('toast');
+  const canvas = document.getElementById('fx-canvas');
+  const ctx = canvas.getContext('2d');
+  const bgCanvas = document.getElementById('bg-canvas');
+  const bgCtx = bgCanvas ? bgCanvas.getContext('2d') : null;
+
+  // ---- Helpers ----
+  function getName(src, p) {
+    const custom = (src.names[p] || '').trim();
+    if (custom) return custom;
+    if (p === 'p1') return 'Player 1';
+    return src.mode === 'ai' ? 'AI Bot' : 'Player 2';
+  }
+
+  function showToast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add('is-show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove('is-show'), 2200);
+  }
+
+  // ---- Web Audio FX ----
+  let audioCtx = null;
+  function ensureAudio() {
+    if (!state.sound) return null;
+    if (!audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      audioCtx = new AC();
+    }
+    if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+    return audioCtx;
+  }
+
+  function tone(freq, endFreq, dur, type = 'triangle', vol = 0.08, delay = 0) {
+    const ac = ensureAudio();
+    if (!ac) return;
+    const t = ac.currentTime + delay;
+    const osc = ac.createOscillator();
+    const g = ac.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, t);
+    if (endFreq) osc.frequency.exponentialRampToValueAtTime(endFreq, t + dur);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(vol, t + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    osc.connect(g);
+    g.connect(ac.destination);
+    osc.start(t);
+    osc.stop(t + dur + 0.02);
+  }
+
+  const SFX = {
+    place: (p) => tone(p === 'p1' ? 390 : 320, p === 'p1' ? 580 : 440, 0.11, 'triangle', 0.09),
+    click: () => tone(540, 680, 0.06, 'sine', 0.05),
+    save: () => { tone(520, 680, 0.09, 'triangle', 0.07); tone(780, 960, 0.12, 'triangle', 0.06, 0.06); },
+    undo: () => tone(420, 260, 0.1, 'sine', 0.06),
+    win: () => [523.25, 659.25, 783.99, 1046.5].forEach((n, i) => tone(n, n, 0.28, 'triangle', 0.085, i * 0.08)),
+    draw: () => { tone(300, 230, 0.2, 'sine', 0.07); tone(240, 185, 0.24, 'triangle', 0.06, 0.11); },
+  };
+
+  // ---- Particle Canvas FX ----
+  let particles = [];
+  let cw = 0;
+  let ch = 0;
+  let rafId = null;
+
+  function resizeCanvas() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    cw = window.innerWidth;
+    ch = window.innerHeight;
+    canvas.width = Math.floor(cw * dpr);
+    canvas.height = Math.floor(ch * dpr);
+    canvas.style.width = `${cw}px`;
+    canvas.style.height = `${ch}px`;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  function burstSparks(x, y, hex, count = 16) {
+    for (let i = 0; i < count; i++) {
+      const a = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.45;
+      const spd = Math.random() * 4.5 + 1.6;
+      particles.push({
+        x, y,
+        vx: Math.cos(a) * spd, vy: Math.sin(a) * spd,
+        r: Math.random() * 2.8 + 1.4,
+        c: i % 3 === 0 ? '#ffffff' : hex,
+        life: 1, decay: Math.random() * 0.03 + 0.025, g: 0.08, confetti: false,
+      });
+    }
+    startFxLoop();
+  }
+
+  function burstConfetti(hex) {
+    const colors = [hex, '#ffffff', '#ffd60a', '#70e0ff'];
+    for (let i = 0; i < 65; i++) {
+      const a = -Math.PI / 2 + (Math.random() - 0.5) * Math.PI * 1.4;
+      const spd = Math.random() * 9 + 4;
+      particles.push({
+        x: cw * 0.5 + (Math.random() - 0.5) * 140,
+        y: ch * 0.38 + (Math.random() - 0.5) * 40,
+        vx: Math.cos(a) * spd, vy: Math.sin(a) * spd - 2,
+        w: Math.random() * 8 + 5, h: Math.random() * 4 + 3,
+        rot: Math.random() * Math.PI * 2, vRot: (Math.random() - 0.5) * 0.2,
+        c: colors[i % colors.length],
+        life: 1, decay: Math.random() * 0.008 + 0.007, g: 0.2, confetti: true,
+      });
+    }
+    startFxLoop();
+  }
+
+  function startFxLoop() {
+    if (rafId !== null) return;
+    const step = () => {
+      ctx.clearRect(0, 0, cw, ch);
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.life -= p.decay;
+        if (p.life <= 0) { particles.splice(i, 1); continue; }
+        p.vy += p.g; p.x += p.vx; p.y += p.vy;
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, p.life);
+        ctx.fillStyle = p.c;
+        if (p.confetti) {
+          p.rot += p.vRot;
+          ctx.translate(p.x, p.y); ctx.rotate(p.rot);
+          ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
         } else {
+          ctx.shadowColor = p.c; ctx.shadowBlur = 8;
+          ctx.beginPath(); ctx.arc(p.x, p.y, p.r * p.life, 0, Math.PI * 2); ctx.fill();
         }
-        return true;
+        ctx.restore();
+      }
+      if (particles.length > 0) rafId = requestAnimationFrame(step);
+      else { rafId = null; ctx.clearRect(0, 0, cw, ch); }
+    };
+    rafId = requestAnimationFrame(step);
+  }
+
+  // ---- Main Screen Rendering ----
+  function applyThemeVars() {
+    const c1 = getColorObj(state.colors.p1);
+    const c2 = getColorObj(state.colors.p2);
+    const root = document.documentElement.style;
+    root.setProperty('--p1-color', c1.hex);
+    root.setProperty('--p1-core', c1.core);
+    root.setProperty('--p1-rgb', c1.rgb);
+    root.setProperty('--p2-color', c2.hex);
+    root.setProperty('--p2-core', c2.core);
+    root.setProperty('--p2-rgb', c2.rgb);
+    body.dataset.theme = state.theme;
+
+    const diffMap = { easy: 'Easy', smart: 'Smart', hard: 'Pro' };
+    modeTag.textContent = state.mode === 'ai'
+      ? `vs AI (${diffMap[state.difficulty]}) · Neon Brick`
+      : '2 Players · Neon Brick';
+    soundBtn.setAttribute('aria-pressed', String(state.sound));
+  }
+
+  function renderBoard({ force = false } = {}) {
+    boxes.forEach((box, idx) => {
+      const owner = board[idx];
+      if (owner) {
+        if (force || !box.classList.contains(`is-${owner}`) || !box.querySelector('.neon-mark')) {
+          box.classList.remove('is-p1', 'is-p2');
+          const col = getColorObj(state.colors[owner]);
+          box.classList.add(`is-${owner}`);
+          box.disabled = true;
+          box.innerHTML = `<span class="neon-mark">${renderNeonSVG(state.icons[owner], col)}</span>`;
+          box.setAttribute('aria-label', `Cell ${idx + 1}, ${getName(state, owner)}`);
+        } else {
+          box.disabled = true;
+        }
+      } else {
+        box.classList.remove('is-p1', 'is-p2', 'is-just-placed');
+        const col = getColorObj(state.colors[currentTurn]);
+        box.disabled = gameOver;
+        box.innerHTML = gameOver
+          ? ''
+          : `<span class="ghost-wrap">${renderNeonSVG(state.icons[currentTurn], col)}</span>`;
+        box.setAttribute('aria-label', `Cell ${idx + 1}, empty`);
+      }
+    });
+  }
+
+  function renderHUD() {
+    const c1 = getColorObj(state.colors.p1);
+    const c2 = getColorObj(state.colors.p2);
+    const p1Name = getName(state, 'p1');
+    const p2Name = getName(state, 'p2');
+
+    body.dataset.turn = roundResult === 'draw' ? 'p1' : currentTurn;
+    duelIconP1.innerHTML = renderNeonSVG(state.icons.p1, c1, { compact: true });
+    duelIconP2.innerHTML = renderNeonSVG(state.icons.p2, c2, { compact: true });
+    duelNameP1.textContent = p1Name;
+    duelNameP2.textContent = p2Name;
+
+    turnDuel.classList.toggle('is-draw', roundResult === 'draw');
+    duelP1.classList.remove('is-active', 'is-winner');
+    duelP2.classList.remove('is-active', 'is-winner');
+
+    if (roundResult === 'draw') {
+      turnStatus.textContent = 'ROUND TIED';
+      duelBadgeP1.textContent = 'TIE';
+      duelBadgeP2.textContent = 'TIE';
+      duelP1.classList.add('is-active');
+      duelP2.classList.add('is-active');
+      turnIcon.innerHTML = '<span style="font-size:15px;line-height:1">🤝</span>';
+      turnName.textContent = "It's a Draw!";
+    } else if (roundResult === 'p1' || roundResult === 'p2') {
+      const winner = roundResult;
+      turnStatus.textContent = 'ROUND OVER';
+      if (winner === 'p1') {
+        duelP1.classList.add('is-active', 'is-winner');
+        duelBadgeP1.textContent = 'WIN!';
+        duelBadgeP2.textContent = 'LOST';
+      } else {
+        duelP2.classList.add('is-active', 'is-winner');
+        duelBadgeP2.textContent = 'WIN!';
+        duelBadgeP1.textContent = 'LOST';
+      }
+      turnIcon.innerHTML = renderNeonSVG(state.icons[winner], getColorObj(state.colors[winner]), { compact: true });
+      turnName.textContent = `${getName(state, winner)} Wins!`;
+    } else {
+      const isAI = state.mode === 'ai' && currentTurn === 'p2';
+      turnStatus.textContent = isAI ? 'AI THINKING…' : 'NOW PLAYING';
+      if (currentTurn === 'p1') {
+        duelP1.classList.add('is-active');
+        duelBadgeP1.textContent = 'TURN';
+        duelBadgeP2.textContent = 'WAIT';
+      } else {
+        duelP2.classList.add('is-active');
+        duelBadgeP2.textContent = isAI ? 'AI' : 'TURN';
+        duelBadgeP1.textContent = 'WAIT';
+      }
+      turnIcon.innerHTML = renderNeonSVG(state.icons[currentTurn], getColorObj(state.colors[currentTurn]), { compact: true });
+      turnName.textContent = `${getName(state, currentTurn)}'s Turn`;
+    }
+
+    const total = state.scores.p1 + state.scores.p2 + state.scores.draw;
+    // Keep round counter always consistent with completed games
+    if (total + 1 > state.round && !gameOver) {
+      state.round = total + 1;
+    }
+    roundNumber.textContent = state.round;
+
+    streakValue.textContent = state.streak.count;
+    streakChip.classList.remove('has-p1', 'has-p2');
+    if (state.streak.count > 0 && (state.streak.player === 'p1' || state.streak.player === 'p2')) {
+      streakHolder.textContent = getName(state, state.streak.player);
+      streakChip.classList.add(`has-${state.streak.player}`);
+    } else {
+      streakHolder.textContent = 'Streak';
+    }
+    btnUndo.disabled = moveStack.length === 0 || gameOver || aiBusy;
+
+    scoreIconP1.innerHTML = renderNeonSVG(state.icons.p1, c1, { compact: true });
+    scoreIconP2.innerHTML = renderNeonSVG(state.icons.p2, c2, { compact: true });
+    scoreNameP1.textContent = p1Name;
+    scoreNameP2.textContent = p2Name;
+    scoreP1.textContent = state.scores.p1;
+    scoreP2.textContent = state.scores.p2;
+    scoreDraw.textContent = state.scores.draw;
+
+    winpctP1.textContent = total ? `${Math.round((state.scores.p1 / total) * 100)}% win` : '0% win';
+    winpctP2.textContent = total ? `${Math.round((state.scores.p2 / total) * 100)}% win` : '0% win';
+
+    cardP1.classList.toggle('is-turn', currentTurn === 'p1' && !gameOver);
+    cardP2.classList.toggle('is-turn', currentTurn === 'p2' && !gameOver);
+
+    // Show post-round bar only when viewing a finished board with modal closed
+    if (postRoundBar) {
+      postRoundBar.hidden = !(gameOver && winBackdrop.hidden);
+    }
+  }
+
+  function refreshMainScreen({ forceBoard = false } = {}) {
+    applyThemeVars();
+    renderBoard({ force: forceBoard });
+    renderHUD();
+  }
+
+  // ---- Stats & Match History (inside Settings Popup Tab 3) ----
+  function renderStatsPane() {
+    const total = state.scores.p1 + state.scores.p2 + state.scores.draw;
+    statTotal.textContent = total;
+    statBestStreak.textContent = state.bestStreak.count;
+    statBestHolder.textContent = state.bestStreak.count > 0 ? `By ${state.bestStreak.name}` : 'No streak yet';
+    statFastest.textContent = state.fastestWin ? `${state.fastestWin} moves` : '—';
+    statAvgMoves.textContent = state.finishedRounds > 0
+      ? (state.totalMovesPlayed / state.finishedRounds).toFixed(1)
+      : '—';
+
+    if (total === 0) {
+      ratioLabelP1.textContent = `${getName(state, 'p1')}: 0%`;
+      ratioLabelDraw.textContent = 'Ties: 0%';
+      ratioLabelP2.textContent = `${getName(state, 'p2')}: 0%`;
+      ratioSegP1.style.width = '33.3%';
+      ratioSegDraw.style.width = '33.4%';
+      ratioSegP2.style.width = '33.3%';
+    } else {
+      const p1Pct = Math.round((state.scores.p1 / total) * 100);
+      const p2Pct = Math.round((state.scores.p2 / total) * 100);
+      const dPct = Math.max(0, 100 - p1Pct - p2Pct);
+      ratioLabelP1.textContent = `${getName(state, 'p1')}: ${p1Pct}%`;
+      ratioLabelDraw.textContent = `Ties: ${dPct}%`;
+      ratioLabelP2.textContent = `${getName(state, 'p2')}: ${p2Pct}%`;
+      ratioSegP1.style.width = `${p1Pct}%`;
+      ratioSegDraw.style.width = `${dPct}%`;
+      ratioSegP2.style.width = `${dPct}%`;
+    }
+
+    if (state.history.length === 0) {
+      historyList.innerHTML = '<li class="history-empty">Play your first round to log results!</li>';
+      return;
+    }
+
+    historyList.innerHTML = '';
+    state.history.forEach((entry) => {
+      const li = document.createElement('li');
+      li.className = 'history-item';
+
+      const badge = document.createElement('div');
+      badge.className = 'hi-badge';
+      if (entry.winner === 'draw') badge.textContent = '🤝';
+      else badge.innerHTML = renderNeonSVG(entry.winnerIcon, getColorObj(entry.winnerColor), { compact: true });
+
+      const main = document.createElement('div');
+      main.className = 'hi-main';
+      const t = document.createElement('strong');
+      t.textContent = entry.winner === 'draw' ? 'Round Tied' : `${entry.winnerName} Won`;
+      const m = document.createElement('span');
+      m.textContent = `${entry.moves} moves · ${entry.mode === 'ai' ? 'vs AI' : '2 Players'}`;
+      main.append(t, m);
+
+      const time = document.createElement('span');
+      time.className = 'hi-time';
+      time.textContent = entry.time;
+
+      li.append(badge, main, time);
+      historyList.appendChild(li);
+    });
+  }
+
+  // ---- SETTINGS POPUP (Draft Pattern — Nothing Changes Until "Save Changes"!) ----
+  function makeDraftFromState() {
+    return {
+      theme: state.theme,
+      mode: state.mode,
+      difficulty: state.difficulty,
+      starter: state.starter,
+      names: { p1: state.names.p1, p2: state.names.p2 },
+      icons: { p1: state.icons.p1, p2: state.icons.p2 },
+      colors: { p1: state.colors.p1, p2: state.colors.p2 },
+    };
+  }
+
+  function updateDirtyIndicator() {
+    const isDirty = JSON.stringify(draft) !== draftSnapshot;
+    smDirtyHint.textContent = isDirty ? '● Unsaved changes — click Save Changes' : 'Edit anything above, then save';
+    smDirtyHint.classList.toggle('is-dirty', isDirty);
+  }
+
+  function renderDraftUI() {
+    if (!draft) return;
+
+    const c1 = getColorObj(draft.colors.p1);
+    const c2 = getColorObj(draft.colors.p2);
+
+    draftNameP1.value = draft.names.p1;
+    draftNameP2.value = draft.names.p2;
+    draftDotP1.style.background = c1.hex;
+    draftDotP1.style.boxShadow = `0 0 10px ${c1.hex}`;
+    draftDotP2.style.background = c2.hex;
+    draftDotP2.style.boxShadow = `0 0 10px ${c2.hex}`;
+
+    document.querySelectorAll('[data-draft-mode]').forEach((b) => {
+      b.classList.toggle('is-active', b.dataset.draftMode === draft.mode);
+    });
+    draftDiffGroup.hidden = draft.mode !== 'ai';
+
+    document.querySelectorAll('[data-draft-diff]').forEach((b) => {
+      b.classList.toggle('is-active', b.dataset.draftDiff === draft.difficulty);
+    });
+    document.querySelectorAll('[data-draft-starter]').forEach((b) => {
+      b.classList.toggle('is-active', b.dataset.draftStarter === draft.starter);
+    });
+    document.querySelectorAll('[data-draft-theme]').forEach((b) => {
+      b.classList.toggle('is-active', b.dataset.draftTheme === draft.theme);
+    });
+
+    // Live Icon Studio Preview (from Draft!)
+    draftPreviewP1.innerHTML = renderNeonSVG(draft.icons.p1, c1);
+    draftPreviewP1.style.boxShadow = `0 0 16px -4px rgba(${c1.rgb}, 0.72), inset 0 0 28px rgba(${c1.rgb}, 0.45)`;
+    draftPreviewP2.innerHTML = renderNeonSVG(draft.icons.p2, c2);
+    draftPreviewP2.style.boxShadow = `0 0 16px -4px rgba(${c2.rgb}, 0.72), inset 0 0 28px rgba(${c2.rgb}, 0.45)`;
+    draftPreviewLblP1.textContent = getName(draft, 'p1');
+    draftPreviewLblP2.textContent = getName(draft, 'p2');
+
+    editTabP1.textContent = getName(draft, 'p1');
+    editTabP2.textContent = getName(draft, 'p2');
+    editTabP1.classList.toggle('is-active', editingPlayer === 'p1');
+    editTabP2.classList.toggle('is-active', editingPlayer === 'p2');
+
+    const editCol = getColorObj(draft.colors[editingPlayer]);
+    const otherPlayer = editingPlayer === 'p1' ? 'p2' : 'p1';
+    iconPickerGrid.style.setProperty('--edit-rgb', editCol.rgb);
+
+    iconPickerGrid.innerHTML = '';
+    NEON_ICONS.forEach((icon) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'icon-choice';
+      btn.title = icon.label;
+      btn.setAttribute('aria-label', icon.label);
+      const isSelected = draft.icons[editingPlayer] === icon.id;
+      const isTaken = draft.icons[otherPlayer] === icon.id;
+      if (isSelected) btn.classList.add('is-selected');
+      if (isTaken) {
+        btn.classList.add('is-taken');
+        btn.disabled = true;
+      }
+      btn.innerHTML = renderNeonSVG(icon.id, editCol, { compact: true });
+      btn.addEventListener('click', () => {
+        if (isTaken) return;
+        SFX.click();
+        draft.icons[editingPlayer] = icon.id;
+        renderDraftUI();
+      });
+      iconPickerGrid.appendChild(btn);
+    });
+
+    colorPickerRow.innerHTML = '';
+    NEON_COLORS.forEach((col) => {
+      const dot = document.createElement('button');
+      dot.type = 'button';
+      dot.className = 'color-dot';
+      dot.title = col.name;
+      dot.setAttribute('aria-label', col.name);
+      dot.style.background = col.hex;
+      dot.style.setProperty('--swatch-c', col.hex);
+      if (draft.colors[editingPlayer] === col.id) dot.classList.add('is-active');
+      dot.addEventListener('click', () => {
+        SFX.click();
+        draft.colors[editingPlayer] = col.id;
+        draft.theme = 'custom';
+        renderDraftUI();
+      });
+      colorPickerRow.appendChild(dot);
+    });
+
+    updateDirtyIndicator();
+  }
+
+  function openSettingsModal(initialTab = 'match') {
+    SFX.click();
+    clearTimeout(aiTimer);
+    aiBusy = false;
+    factoryConfirmArmed = false;
+    if (btnFactoryReset) btnFactoryReset.textContent = 'Factory Reset';
+    draft = makeDraftFromState();
+    draftSnapshot = JSON.stringify(draft);
+    editingPlayer = 'p1';
+    switchSettingsTab(initialTab);
+    renderDraftUI();
+    renderStatsPane();
+    settingsBackdrop.hidden = false;
+    requestAnimationFrame(() => requestAnimationFrame(() => settingsBackdrop.classList.add('is-open')));
+  }
+
+  function closeSettingsModal() {
+    settingsBackdrop.classList.remove('is-open');
+    draft = null;
+    setTimeout(() => {
+      if (!settingsBackdrop.classList.contains('is-open')) {
+        settingsBackdrop.hidden = true;
+        // Resume AI if modal interrupted its pending turn
+        if (!gameOver && state.mode === 'ai' && currentTurn === 'p2' && !aiBusy) {
+          aiBusy = true;
+          renderHUD();
+          clearTimeout(aiTimer);
+          aiTimer = setTimeout(() => {
+            const mv = pickAIMove();
+            aiBusy = false;
+            if (mv !== -1) makeMove(mv, true);
+          }, 360);
+        }
+      }
+    }, 240);
+  }
+
+  function saveSettingsFromDraft() {
+    if (!draft) return;
+    const modeChanged = draft.mode !== state.mode;
+    const starterChanged = draft.starter !== state.starter;
+
+    state.theme = draft.theme;
+    state.mode = draft.mode;
+    state.difficulty = draft.difficulty;
+    state.starter = draft.starter;
+    state.names = {
+      p1: draft.names.p1.trim() || 'Player 1',
+      p2: draft.names.p2.trim() || (draft.mode === 'ai' ? 'AI Bot' : 'Player 2'),
+    };
+    state.icons = { ...draft.icons };
+    state.colors = { ...draft.colors };
+    saveState();
+
+    SFX.save();
+    closeSettingsModal();
+
+    if (modeChanged || starterChanged) {
+      startNewRound({ advanceRound: false, resetScores: false });
+    } else {
+      refreshMainScreen({ forceBoard: true });
+    }
+    showToast('Changes saved!');
+  }
+
+  function switchSettingsTab(tabKey) {
+    document.querySelectorAll('.sm-tab').forEach((t) => {
+      const active = t.dataset.tab === tabKey;
+      t.classList.toggle('is-active', active);
+      t.setAttribute('aria-selected', String(active));
+    });
+    document.querySelectorAll('.sm-pane').forEach((p) => {
+      p.classList.toggle('is-active', p.dataset.pane === tabKey);
+    });
+  }
+
+  // ---- Win Detection & White Beam ----
+  function checkWinner(grid) {
+    for (const pattern of WIN_PATTERNS) {
+      const [a, b, c] = pattern;
+      if (grid[a] && grid[a] === grid[b] && grid[b] === grid[c]) {
+        return { winner: grid[a], pattern };
       }
     }
+    return null;
   }
-  return false;
-};
 
-reset_btn.addEventListener("click", () => {
-  resetGame();
-  player1.classList.remove("green", "red");
-  player2.classList.remove("green", "red");
-  player_draw.classList.remove("Gray");
-  player1.querySelector("i").style.color = "#00ffb3";
-  player2.querySelector("i").style.color = "#DFFF00";
-  player1.style.color = "white";
-  player2.style.color = "white";
-  turn.innerHTML = `<i class="fa-solid fa-o i2"></i><p>Turn</p>`;
-});
-nextRound.addEventListener("click", () => {
-  nextRoundGame();
-  turn.innerHTML = `<i class="fa-solid fa-o i2"></i><p>Turn</p>`;
-});
-quite.addEventListener("click", () => {
-  // window.close();
-  resetGame();
-  show_winner.classList.add("hide");
-  turn.innerHTML = `<i class="fa-solid fa-o i2"></i><p>Turn</p>`;
-  player1.classList.remove("green", "red");
-  player2.classList.remove("green", "red");
-  player_draw.classList.remove("Gray");
-  player1.querySelector("i").style.color = "#00ffb3";
-  player2.querySelector("i").style.color = "#DFFF00";
-  player1.style.color = "white";
-  player2.style.color = "white";
-});
+  function showWinBeam(pattern) {
+    const centers = [50, 150, 250];
+    const x1 = centers[pattern[0] % 3];
+    const y1 = centers[Math.floor(pattern[0] / 3)];
+    const x2 = centers[pattern[2] % 3];
+    const y2 = centers[Math.floor(pattern[2] / 3)];
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const len = Math.hypot(dx, dy);
+    const pad = 20;
+    const ux = dx / len;
+    const uy = dy / len;
+    const totalLen = len + pad * 2;
+
+    winBeamSvg.classList.remove('is-active');
+    [beamOuter, beamMid, beamCore].forEach((line) => {
+      line.setAttribute('x1', x1 - ux * pad);
+      line.setAttribute('y1', y1 - uy * pad);
+      line.setAttribute('x2', x2 + ux * pad);
+      line.setAttribute('y2', y2 + uy * pad);
+      line.style.strokeDasharray = `${totalLen}`;
+      line.style.strokeDashoffset = `${totalLen}`;
+    });
+
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      winBeamSvg.classList.add('is-active');
+      [beamOuter, beamMid, beamCore].forEach((line) => { line.style.strokeDashoffset = '0'; });
+    }));
+  }
+
+  function hideWinBeam() {
+    winBeamSvg.classList.remove('is-active');
+    [beamOuter, beamMid, beamCore].forEach((line) => { line.style.strokeDashoffset = '0'; });
+  }
+
+  // ---- Victory / Draw Modal ----
+  function openWinModal(result, moves) {
+    if (result === 'draw') {
+      winModal.style.setProperty('--modal-rgb', '148, 163, 184');
+      winTag.textContent = 'DEADLOCK';
+      winIcon.innerHTML = '<div class="modal-draw-emoji">🤝</div>';
+      winTitle.textContent = "It's a Tie!";
+      winSub.textContent = `Board filled in ${moves} moves`;
+    } else {
+      const col = getColorObj(state.colors[result]);
+      winModal.style.setProperty('--modal-rgb', col.rgb);
+      winTag.textContent = 'VICTORY';
+      winIcon.innerHTML = renderNeonSVG(state.icons[result], col);
+      winTitle.textContent = `${getName(state, result)} Wins!`;
+      winSub.textContent = `Clean win in ${moves} moves`;
+    }
+    winBackdrop.hidden = false;
+    if (postRoundBar) postRoundBar.hidden = true;
+    requestAnimationFrame(() => requestAnimationFrame(() => winBackdrop.classList.add('is-open')));
+  }
+
+  function closeWinModal({ showBar = true } = {}) {
+    winBackdrop.classList.remove('is-open');
+    clearTimeout(winTimer);
+    winTimer = setTimeout(() => {
+      if (!winBackdrop.classList.contains('is-open')) {
+        winBackdrop.hidden = true;
+        if (showBar && gameOver && postRoundBar) {
+          postRoundBar.hidden = false;
+        }
+      }
+    }, 240);
+  }
+
+  // ---- AI (Easy / Smart / Pro Minimax) ----
+  function minimax(grid, depth, isMax) {
+    const res = checkWinner(grid);
+    if (res) return res.winner === 'p2' ? 10 - depth : depth - 10;
+    if (grid.every(Boolean)) return 0;
+    let best = isMax ? -Infinity : Infinity;
+    for (let i = 0; i < 9; i++) {
+      if (!grid[i]) {
+        grid[i] = isMax ? 'p2' : 'p1';
+        const sc = minimax(grid, depth + 1, !isMax);
+        grid[i] = null;
+        best = isMax ? Math.max(best, sc) : Math.min(best, sc);
+      }
+    }
+    return best;
+  }
+
+  function pickAIMove() {
+    const empty = board.map((v, i) => (v === null ? i : -1)).filter((i) => i !== -1);
+    if (empty.length === 0) return -1;
+    if (state.difficulty === 'easy') return empty[Math.floor(Math.random() * empty.length)];
+    if (state.difficulty === 'smart' && Math.random() < 0.28) {
+      for (const idx of empty) { const c = [...board]; c[idx] = 'p2'; if (checkWinner(c)) return idx; }
+      for (const idx of empty) { const c = [...board]; c[idx] = 'p1'; if (checkWinner(c)) return idx; }
+      return empty[Math.floor(Math.random() * empty.length)];
+    }
+    let bestScore = -Infinity;
+    let bestMoves = [];
+    for (const idx of empty) {
+      const c = [...board]; c[idx] = 'p2';
+      const sc = minimax(c, 0, false);
+      if (sc > bestScore) { bestScore = sc; bestMoves = [idx]; }
+      else if (sc === bestScore) bestMoves.push(idx);
+    }
+    return bestMoves[Math.floor(Math.random() * bestMoves.length)];
+  }
+
+  // ---- Core Gameplay ----
+  function makeMove(index, fromAI = false) {
+    if (gameOver || board[index] !== null) return;
+    if (!settingsBackdrop.hidden || !winBackdrop.hidden) return;
+    if (aiBusy && !fromAI) return;
+
+    const player = currentTurn;
+    board[index] = player;
+    moveStack.push({ index, player });
+
+    const box = boxes[index];
+    const col = getColorObj(state.colors[player]);
+    box.classList.add(`is-${player}`, 'is-just-placed');
+    box.disabled = true;
+    box.innerHTML = `<span class="cell-ripple" aria-hidden="true"></span><span class="neon-mark is-fresh">${renderNeonSVG(state.icons[player], col, { animate: true })}</span>`;
+    box.setAttribute('aria-label', `Cell ${index + 1}, ${getName(state, player)}`);
+    setTimeout(() => {
+      box.classList.remove('is-just-placed');
+    }, 620);
+
+    SFX.place(player);
+    const rect = box.getBoundingClientRect();
+    burstSparks(rect.left + rect.width / 2, rect.top + rect.height / 2, col.hex, 16);
+
+    const outcome = checkWinner(board);
+    if (outcome) {
+      gameOver = true;
+      roundResult = outcome.winner;
+      aiBusy = false;
+      const moves = moveStack.length;
+
+      state.scores[outcome.winner]++;
+      state.finishedRounds++;
+      state.totalMovesPlayed += moves;
+      if (!state.fastestWin || moves < state.fastestWin) state.fastestWin = moves;
+
+      if (state.streak.player === outcome.winner) state.streak.count++;
+      else state.streak = { player: outcome.winner, count: 1 };
+      if (state.streak.count > state.bestStreak.count) {
+        state.bestStreak = { player: outcome.winner, name: getName(state, outcome.winner), count: state.streak.count };
+      }
+
+      state.history.unshift({
+        winner: outcome.winner,
+        winnerName: getName(state, outcome.winner),
+        winnerIcon: state.icons[outcome.winner],
+        winnerColor: state.colors[outcome.winner],
+        moves,
+        mode: state.mode,
+        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      });
+      state.history = state.history.slice(0, 25);
+      saveState();
+
+      boardShell.classList.add('has-winner');
+      outcome.pattern.forEach((i) => boxes[i].classList.add('is-winner'));
+      boxes.forEach((b) => (b.disabled = true));
+      showWinBeam(outcome.pattern);
+      SFX.win();
+      burstConfetti(getColorObj(state.colors[outcome.winner]).hex);
+      renderHUD();
+
+      clearTimeout(winTimer);
+      winTimer = setTimeout(() => openWinModal(outcome.winner, moves), 650);
+      return;
+    }
+
+    if (board.every(Boolean)) {
+      gameOver = true;
+      roundResult = 'draw';
+      aiBusy = false;
+      const moves = moveStack.length;
+      state.scores.draw++;
+      state.finishedRounds++;
+      state.totalMovesPlayed += moves;
+      state.streak = { player: null, count: 0 };
+      state.history.unshift({
+        winner: 'draw',
+        winnerName: 'Draw',
+        moves,
+        mode: state.mode,
+        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      });
+      state.history = state.history.slice(0, 25);
+      saveState();
+      SFX.draw();
+      renderHUD();
+      clearTimeout(winTimer);
+      winTimer = setTimeout(() => openWinModal('draw', moves), 480);
+      return;
+    }
+
+    currentTurn = player === 'p1' ? 'p2' : 'p1';
+    renderBoard();
+    renderHUD();
+
+    if (state.mode === 'ai' && currentTurn === 'p2') {
+      aiBusy = true;
+      renderHUD();
+      clearTimeout(aiTimer);
+      aiTimer = setTimeout(() => {
+        const mv = pickAIMove();
+        aiBusy = false;
+        if (mv !== -1) makeMove(mv, true);
+      }, 360);
+    }
+  }
+
+  function startNewRound({ advanceRound = true, resetScores = false } = {}) {
+    clearTimeout(aiTimer);
+    clearTimeout(winTimer);
+    aiBusy = false;
+    closeWinModal({ showBar: false });
+    if (postRoundBar) postRoundBar.hidden = true;
+    hideWinBeam();
+
+    board = Array(9).fill(null);
+    moveStack = [];
+    gameOver = false;
+    roundResult = null;
+    boardShell.classList.remove('has-winner');
+    boxes.forEach((b) => b.classList.remove('is-winner', 'is-p1', 'is-p2'));
+
+    if (resetScores) {
+      state.scores = { p1: 0, p2: 0, draw: 0 };
+      state.round = 1;
+      state.streak = { player: null, count: 0 };
+      state.lastRoundStarter = state.starter === 'p2' ? 'p2' : 'p1';
+      currentTurn = state.lastRoundStarter;
+    } else {
+      if (advanceRound) state.round++;
+      if (state.starter === 'p2') currentTurn = 'p2';
+      else if (state.starter === 'alt') {
+        state.lastRoundStarter = state.lastRoundStarter === 'p1' ? 'p2' : 'p1';
+        currentTurn = state.lastRoundStarter;
+      } else {
+        state.lastRoundStarter = 'p1';
+        currentTurn = 'p1';
+      }
+    }
+
+    saveState();
+    refreshMainScreen();
+
+    if (state.mode === 'ai' && currentTurn === 'p2') {
+      aiBusy = true;
+      renderHUD();
+      aiTimer = setTimeout(() => {
+        const mv = pickAIMove();
+        aiBusy = false;
+        if (mv !== -1) makeMove(mv, true);
+      }, 360);
+    }
+  }
+
+  function undoLastMove() {
+    if (gameOver || moveStack.length === 0) return;
+    clearTimeout(aiTimer);
+    aiBusy = false;
+    SFX.undo();
+    const steps = state.mode === 'ai' && moveStack.length >= 2 && moveStack[moveStack.length - 1].player === 'p2' ? 2 : 1;
+    for (let s = 0; s < steps; s++) {
+      const last = moveStack.pop();
+      if (!last) break;
+      board[last.index] = null;
+      currentTurn = last.player;
+    }
+    renderBoard();
+    renderHUD();
+  }
+
+  function triggerNewMatch() {
+    const alreadyFresh =
+      state.scores.p1 === 0 &&
+      state.scores.p2 === 0 &&
+      state.scores.draw === 0 &&
+      state.round === 1 &&
+      moveStack.length === 0 &&
+      !gameOver;
+
+    if (alreadyFresh) {
+      SFX.click();
+      showToast('Already a fresh match!');
+      return;
+    }
+    SFX.save();
+    startNewRound({ advanceRound: false, resetScores: true });
+    showToast('New match started — scores reset!');
+  }
+
+  let factoryConfirmArmed = false;
+  let factoryResetTimer = null;
+
+  function triggerFactoryReset() {
+    if (!factoryConfirmArmed) {
+      factoryConfirmArmed = true;
+      btnFactoryReset.textContent = 'Confirm Reset?';
+      clearTimeout(factoryResetTimer);
+      factoryResetTimer = setTimeout(() => {
+        factoryConfirmArmed = false;
+        btnFactoryReset.textContent = 'Factory Reset';
+      }, 3200);
+      return;
+    }
+    clearTimeout(factoryResetTimer);
+    factoryConfirmArmed = false;
+    btnFactoryReset.textContent = 'Factory Reset';
+    try { localStorage.removeItem(STORAGE_KEY); } catch { /* ignore */ }
+    state = structuredClone(defaultState);
+    saveState();
+    draft = makeDraftFromState();
+    draftSnapshot = JSON.stringify(draft);
+    startNewRound({ advanceRound: false, resetScores: true });
+    renderDraftUI();
+    renderStatsPane();
+    closeSettingsModal();
+    SFX.save();
+    showToast('Everything reset to default!');
+  }
+
+  // ---- Event Listeners ----
+  boxes.forEach((box, idx) => box.addEventListener('click', () => makeMove(idx, false)));
+
+  soundBtn.addEventListener('click', () => {
+    state.sound = !state.sound;
+    soundBtn.setAttribute('aria-pressed', String(state.sound));
+    saveState();
+    if (state.sound) SFX.click();
+  });
+
+  openSettingsBtn.addEventListener('click', () => openSettingsModal('match'));
+  settingsClose.addEventListener('click', closeSettingsModal);
+  settingsCancel.addEventListener('click', closeSettingsModal);
+  settingsSave.addEventListener('click', saveSettingsFromDraft);
+  settingsBackdrop.addEventListener('click', (e) => {
+    if (e.target === settingsBackdrop) closeSettingsModal();
+  });
+
+  document.querySelectorAll('.sm-tab').forEach((tab) => {
+    tab.addEventListener('click', () => {
+      SFX.click();
+      switchSettingsTab(tab.dataset.tab);
+      if (tab.dataset.tab === 'stats') renderStatsPane();
+    });
+  });
+
+  // Draft controls inside Settings Popup
+  draftNameP1.addEventListener('input', () => {
+    if (!draft) return;
+    draft.names.p1 = draftNameP1.value;
+    draftPreviewLblP1.textContent = getName(draft, 'p1');
+    editTabP1.textContent = getName(draft, 'p1');
+    updateDirtyIndicator();
+  });
+  draftNameP2.addEventListener('input', () => {
+    if (!draft) return;
+    draft.names.p2 = draftNameP2.value;
+    draftPreviewLblP2.textContent = getName(draft, 'p2');
+    editTabP2.textContent = getName(draft, 'p2');
+    updateDirtyIndicator();
+  });
+
+  document.querySelectorAll('[data-draft-mode]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (!draft) return;
+      SFX.click();
+      draft.mode = btn.dataset.draftMode;
+      if (draft.mode === 'ai' && (draft.names.p2 === 'Player 2' || !draft.names.p2.trim())) {
+        draft.names.p2 = 'AI Bot';
+      } else if (draft.mode === 'pvp' && draft.names.p2 === 'AI Bot') {
+        draft.names.p2 = 'Player 2';
+      }
+      renderDraftUI();
+    });
+  });
+
+  document.querySelectorAll('[data-draft-diff]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (!draft) return;
+      SFX.click();
+      draft.difficulty = btn.dataset.draftDiff;
+      renderDraftUI();
+    });
+  });
+
+  document.querySelectorAll('[data-draft-starter]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (!draft) return;
+      SFX.click();
+      draft.starter = btn.dataset.draftStarter;
+      renderDraftUI();
+    });
+  });
+
+  document.querySelectorAll('[data-draft-theme]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (!draft) return;
+      const key = btn.dataset.draftTheme;
+      if (!THEMES[key]) return;
+      SFX.click();
+      draft.theme = key;
+      draft.colors.p1 = THEMES[key].p1;
+      draft.colors.p2 = THEMES[key].p2;
+      renderDraftUI();
+    });
+  });
+
+  editTabP1.addEventListener('click', () => { SFX.click(); editingPlayer = 'p1'; renderDraftUI(); });
+  editTabP2.addEventListener('click', () => { SFX.click(); editingPlayer = 'p2'; renderDraftUI(); });
+
+  btnSwapDraft.addEventListener('click', () => {
+    if (!draft) return;
+    SFX.click();
+    [draft.icons.p1, draft.icons.p2] = [draft.icons.p2, draft.icons.p1];
+    [draft.colors.p1, draft.colors.p2] = [draft.colors.p2, draft.colors.p1];
+    renderDraftUI();
+  });
+
+  btnResetScores.addEventListener('click', () => {
+    SFX.click();
+    startNewRound({ advanceRound: false, resetScores: true });
+    renderStatsPane();
+    showToast('Match scores reset to 0–0–0');
+  });
+
+  btnFactoryReset.addEventListener('click', triggerFactoryReset);
+
+  btnNewMatch.addEventListener('click', triggerNewMatch);
+
+  btnClearHistory.addEventListener('click', () => {
+    SFX.click();
+    state.history = [];
+    state.bestStreak = { player: null, name: '', count: 0 };
+    state.fastestWin = null;
+    state.totalMovesPlayed = 0;
+    state.finishedRounds = 0;
+    saveState();
+    renderStatsPane();
+    showToast('Match log cleared');
+  });
+
+  btnUndo.addEventListener('click', undoLastMove);
+  btnRefresh.addEventListener('click', () => {
+    SFX.click();
+    const wasFinished = gameOver;
+    startNewRound({ advanceRound: wasFinished, resetScores: false });
+    showToast(wasFinished ? 'Next round started!' : 'Board cleared');
+  });
+
+  // X button on win/draw modal directly starts Next Round (Option 2!)
+  winClose.addEventListener('click', () => {
+    SFX.click();
+    startNewRound({ advanceRound: true, resetScores: false });
+  });
+  // View Board closes modal so player can inspect final board, revealing sidebar actions
+  winView.addEventListener('click', () => closeWinModal({ showBar: true }));
+  winNewMatch.addEventListener('click', () => {
+    SFX.click();
+    startNewRound({ advanceRound: false, resetScores: true });
+    showToast('New match started!');
+  });
+  winNext.addEventListener('click', () => {
+    SFX.click();
+    startNewRound({ advanceRound: true, resetScores: false });
+  });
+  sideNewMatch.addEventListener('click', () => {
+    SFX.click();
+    startNewRound({ advanceRound: false, resetScores: true });
+    showToast('New match started!');
+  });
+  sideNextRound.addEventListener('click', () => {
+    SFX.click();
+    startNewRound({ advanceRound: true, resetScores: false });
+  });
+  winBackdrop.addEventListener('click', (e) => {
+    if (e.target === winBackdrop) closeWinModal({ showBar: true });
+  });
+
+  document.addEventListener('keydown', (e) => {
+    const tag = document.activeElement?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+
+    if (!settingsBackdrop.hidden) {
+      if (e.key === 'Escape') { e.preventDefault(); closeSettingsModal(); }
+      return;
+    }
+    if (!winBackdrop.hidden) {
+      if (e.key === 'Enter') { e.preventDefault(); winNext.click(); }
+      else if (e.key === 'Escape') { e.preventDefault(); closeWinModal(); }
+      return;
+    }
+
+    if (e.key >= '1' && e.key <= '9') makeMove(parseInt(e.key, 10) - 1, false);
+    else if (e.key.toLowerCase() === 'r') {
+      SFX.click();
+      const wasFinished = gameOver;
+      startNewRound({ advanceRound: wasFinished, resetScores: false });
+      showToast(wasFinished ? 'Next round started!' : 'Board cleared');
+    }
+    else if (e.key.toLowerCase() === 'n') triggerNewMatch();
+    else if (e.key.toLowerCase() === 'z') undoLastMove();
+    else if (e.key.toLowerCase() === 's') openSettingsModal('match');
+  });
+
+  // ---- Animated Background Canvas (Vibrant Floating Neon O, X, Stars & Streaks) ----
+  let bgGlyphs = [];
+  let bgStreaks = [];
+  let bgW = 0;
+  let bgH = 0;
+  let bgStreakTimer = 0;
+
+  function resizeBgCanvas() {
+    if (!bgCanvas || !bgCtx) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    bgW = window.innerWidth;
+    bgH = window.innerHeight;
+    bgCanvas.width = Math.floor(bgW * dpr);
+    bgCanvas.height = Math.floor(bgH * dpr);
+    bgCanvas.style.width = `${bgW}px`;
+    bgCanvas.style.height = `${bgH}px`;
+    bgCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  function initBgGlyphs() {
+    bgGlyphs = [];
+    const count = Math.min(34, Math.max(18, Math.floor((window.innerWidth * window.innerHeight) / 36000)));
+    for (let i = 0; i < count; i++) {
+      const kind = i % 4 === 0 ? 'spark' : i % 2 === 0 ? 'o' : 'x';
+      bgGlyphs.push({
+        kind,
+        owner: i % 2 === 0 ? 'p1' : 'p2',
+        x: Math.random() * (bgW || window.innerWidth),
+        y: Math.random() * (bgH || window.innerHeight),
+        size: kind === 'spark' ? Math.random() * 6 + 3.5 : Math.random() * 24 + 16,
+        vy: -(Math.random() * 0.62 + 0.25),
+        vx: (Math.random() - 0.5) * 0.3,
+        rot: Math.random() * Math.PI * 2,
+        vRot: (Math.random() - 0.5) * 0.012,
+        alpha: Math.random() * 0.32 + 0.16,
+        swayPhase: Math.random() * Math.PI * 2,
+      });
+    }
+  }
+
+  function drawBgFrame(ts) {
+    if (!bgCtx) return;
+    bgCtx.clearRect(0, 0, bgW, bgH);
+
+    const c1 = getColorObj(state.colors.p1);
+    const c2 = getColorObj(state.colors.p2);
+
+    // Floating Neon Glyphs (X, O, Sparkles)
+    for (let i = 0; i < bgGlyphs.length; i++) {
+      const g = bgGlyphs[i];
+      g.y += g.vy;
+      g.x += g.vx + Math.sin(ts * 0.0009 + g.swayPhase) * 0.24;
+      g.rot += g.vRot;
+
+      if (g.y < -48) {
+        g.y = bgH + 48;
+        g.x = Math.random() * bgW;
+      }
+      if (g.x < -48) g.x = bgW + 48;
+      if (g.x > bgW + 48) g.x = -48;
+
+      const col = g.owner === 'p1' ? c1 : c2;
+      bgCtx.save();
+      bgCtx.translate(g.x, g.y);
+      bgCtx.rotate(g.rot);
+      bgCtx.globalAlpha = g.alpha;
+      bgCtx.strokeStyle = col.hex;
+      bgCtx.fillStyle = col.core;
+      bgCtx.shadowColor = col.hex;
+      bgCtx.shadowBlur = 18;
+      bgCtx.lineWidth = Math.max(2.4, g.size * 0.15);
+      bgCtx.lineCap = 'round';
+
+      if (g.kind === 'o') {
+        bgCtx.beginPath();
+        bgCtx.arc(0, 0, g.size * 0.5, 0, Math.PI * 2);
+        bgCtx.stroke();
+      } else if (g.kind === 'x') {
+        const s = g.size * 0.42;
+        bgCtx.beginPath();
+        bgCtx.moveTo(-s, -s);
+        bgCtx.lineTo(s, s);
+        bgCtx.moveTo(s, -s);
+        bgCtx.lineTo(-s, s);
+        bgCtx.stroke();
+      } else {
+        const r = g.size;
+        bgCtx.beginPath();
+        bgCtx.moveTo(0, -r);
+        bgCtx.lineTo(r * 0.24, -r * 0.24);
+        bgCtx.lineTo(r, 0);
+        bgCtx.lineTo(r * 0.24, r * 0.24);
+        bgCtx.lineTo(0, r);
+        bgCtx.lineTo(-r * 0.24, r * 0.24);
+        bgCtx.lineTo(-r, 0);
+        bgCtx.lineTo(-r * 0.24, -r * 0.24);
+        bgCtx.closePath();
+        bgCtx.fill();
+      }
+      bgCtx.restore();
+    }
+
+    // Crisp Neon Shooting Streaks
+    bgStreakTimer += 1;
+    if (bgStreakTimer > 95 && bgStreaks.length < 4) {
+      bgStreakTimer = 0;
+      const isP1 = Math.random() > 0.5;
+      bgStreaks.push({
+        x: Math.random() * bgW * 0.68,
+        y: Math.random() * bgH * 0.48,
+        len: Math.random() * 140 + 90,
+        spd: Math.random() * 6.5 + 5,
+        angle: 0.4 + (Math.random() - 0.5) * 0.16,
+        color: isP1 ? c1.hex : c2.hex,
+        life: 1,
+      });
+    }
+
+    for (let i = bgStreaks.length - 1; i >= 0; i--) {
+      const s = bgStreaks[i];
+      s.x += Math.cos(s.angle) * s.spd;
+      s.y += Math.sin(s.angle) * s.spd;
+      s.life -= 0.013;
+      if (s.life <= 0) {
+        bgStreaks.splice(i, 1);
+        continue;
+      }
+      const ex = s.x - Math.cos(s.angle) * s.len;
+      const ey = s.y - Math.sin(s.angle) * s.len;
+      const grad = bgCtx.createLinearGradient(s.x, s.y, ex, ey);
+      grad.addColorStop(0, '#ffffff');
+      grad.addColorStop(0.28, s.color);
+      grad.addColorStop(1, 'transparent');
+
+      bgCtx.save();
+      bgCtx.globalAlpha = Math.max(0, s.life * 0.72);
+      bgCtx.strokeStyle = grad;
+      bgCtx.lineWidth = 2.6;
+      bgCtx.lineCap = 'round';
+      bgCtx.beginPath();
+      bgCtx.moveTo(s.x, s.y);
+      bgCtx.lineTo(ex, ey);
+      bgCtx.stroke();
+      bgCtx.restore();
+    }
+
+    requestAnimationFrame(drawBgFrame);
+  }
+
+  window.addEventListener('resize', () => {
+    resizeCanvas();
+    resizeBgCanvas();
+    initBgGlyphs();
+  });
+
+  // ---- Init ----
+  resizeCanvas();
+  resizeBgCanvas();
+  initBgGlyphs();
+  refreshMainScreen();
+  requestAnimationFrame(drawBgFrame);
+})();

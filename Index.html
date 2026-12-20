@@ -2,92 +2,445 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Tic-Tac-Toe</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Tic-Tac-Toe — Neon Brick Arcade</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
+      href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap"
       rel="stylesheet"
-      href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css"
-      integrity="sha512-DTOQO9RWCH3ppGqcWaEA1BIZOC6xxalwEsw9c2QQeAIftl+Vegovlnee1c9QX4TctnWMn13TZye+giMm8e2LwA=="
-      crossorigin="anonymous"
-      referrerpolicy="no-referrer"
     />
-    <link rel="stylesheet" href="Style.css" />
     <link
-      rel="website icon"
-      type="png"
+      rel="icon"
+      type="image/png"
       href="https://cdn3.iconfinder.com/data/icons/essenstial-ultimate-ui/64/tic_tac_toe-1024.png"
     />
+    <link rel="stylesheet" href="Style.css" />
   </head>
 
-  <body>
-    <nav class="heading">
-      <p class="text">Hello 👋 This is</p>
-      <section class="animation">
-        <div class="first">
-          <div class="f1">Tic-Tac-Toe</div>
+  <body data-theme="classic" data-turn="p1">
+    <!-- Animated Full-Page Arcade Background -->
+    <div class="bg-scene" aria-hidden="true">
+      <div class="bg-aurora aurora-1"></div>
+      <div class="bg-aurora aurora-2"></div>
+      <div class="bg-aurora aurora-3"></div>
+      <div class="bg-beams"></div>
+      <div class="bg-grid-drift"></div>
+      <canvas id="bg-canvas"></canvas>
+      <div class="bg-vignette"></div>
+    </div>
+
+    <!-- Non-blocking Particle & Spark Overlay -->
+    <canvas id="fx-canvas" aria-hidden="true"></canvas>
+
+    <!-- Full-Viewport Zero-Scroll App Shell: Left Sidebar + Giant Board -->
+    <div class="app-shell">
+      <!-- Sleek Left Command Rail -->
+      <aside class="sidebar" aria-label="Game controls and scoreboard">
+        <!-- Brand Header -->
+        <div class="brand">
+          <span class="brand-marks" aria-hidden="true">
+            <span class="bm-o"></span>
+            <span class="bm-x"></span>
+          </span>
+          <span class="brand-text">
+            <span class="brand-title">TIC<span class="dot">•</span>TAC<span class="dot">•</span>TOE</span>
+            <span class="brand-tag" id="mode-tag">2 Players · Neon Brick</span>
+          </span>
         </div>
-        <div class="second">
-          <div class="f2">Tic-Tac-Toe</div>
+
+        <!-- Live VS Turn Duel Panel (Unmistakably Shows Active Player!) -->
+        <div class="turn-duel" id="turn-duel" aria-live="polite">
+          <div class="duel-top">
+            <span class="duel-pill" id="turn-indicator">
+              <span class="live-dot" aria-hidden="true"></span>
+              <span class="duel-status" id="turn-status">YOUR TURN</span>
+            </span>
+            <span class="round-chip">R<strong id="round-number">1</strong></span>
+          </div>
+
+          <div class="duel-players">
+            <div class="duel-player dp-p1 is-active" id="duel-p1">
+              <span class="dp-badge" id="duel-badge-p1">NOW</span>
+              <span class="dp-icon" id="duel-icon-p1" aria-hidden="true"></span>
+              <span class="dp-name" id="duel-name-p1">Player 1</span>
+            </div>
+            <span class="duel-vs" aria-hidden="true">VS</span>
+            <div class="duel-player dp-p2" id="duel-p2">
+              <span class="dp-badge" id="duel-badge-p2">WAIT</span>
+              <span class="dp-icon" id="duel-icon-p2" aria-hidden="true"></span>
+              <span class="dp-name" id="duel-name-p2">Player 2</span>
+            </div>
+          </div>
+
+          <!-- Hidden accessible summary synced by JS -->
+          <div class="duel-banner">
+            <span class="turn-icon" id="turn-icon" aria-hidden="true"></span>
+            <strong id="turn-name">Player 1</strong>
+          </div>
+          <div class="duel-bar" aria-hidden="true"><span></span></div>
         </div>
-        <div class="third">
-          <div class="f3">Tic-Tac-Toe</div>
+
+        <!-- Post-Round Quick Actions (shown after closing modal via View Board) -->
+        <div class="post-round-bar" id="post-round-bar" hidden>
+          <button type="button" class="action-btn danger small" id="side-new-match" title="Reset scores & start Round 1">New Match</button>
+          <button type="button" class="action-btn primary small" id="side-next-round">Next Round →</button>
         </div>
-      </section>
-    </nav>
-    <div class="container">
-      <div class="Top-bar">
-        <div class="Icon">
-          <i class="fa-solid fa-x i1"></i>
-          <i class="fa-solid fa-o i2"></i>
+
+        <!-- Live Scoreboard -->
+        <div class="scoreboard" aria-label="Scoreboard">
+          <div class="score-card card-p1 is-turn" id="card-p1">
+            <div class="sc-head">
+              <span class="sc-icon" id="score-icon-p1" aria-hidden="true"></span>
+              <span class="sc-name" id="score-name-p1">Player 1</span>
+            </div>
+            <div class="sc-val" id="score-p1">0</div>
+            <div class="sc-sub" id="winpct-p1">0% win</div>
+          </div>
+
+          <div class="score-card card-draw" id="card-draw">
+            <div class="sc-head">
+              <span class="sc-name">Ties</span>
+            </div>
+            <div class="sc-val" id="score-draw">0</div>
+            <div class="sc-sub">Draws</div>
+          </div>
+
+          <div class="score-card card-p2" id="card-p2">
+            <div class="sc-head">
+              <span class="sc-icon" id="score-icon-p2" aria-hidden="true"></span>
+              <span class="sc-name" id="score-name-p2">Player 2</span>
+            </div>
+            <div class="sc-val" id="score-p2">0</div>
+            <div class="sc-sub" id="winpct-p2">0% win</div>
+          </div>
         </div>
-        <div class="turn">
-          <i class="fa-solid fa-o i2"></i>
-          <p>Turn</p>
+
+        <!-- Streak + Quick Utility Controls -->
+        <div class="side-utils">
+          <div class="streak-chip" id="streak-chip" title="Current win streak">
+            <span aria-hidden="true">🔥</span>
+            <span id="streak-value">0</span>
+            <span class="streak-lbl" id="streak-holder">Streak</span>
+          </div>
+          <div class="util-icons">
+            <button type="button" class="icon-btn" id="btn-undo" title="Undo last move (Z)" aria-label="Undo last move" disabled>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M9 14L4 9l5-5"></path>
+                <path d="M20 20v-7a4 4 0 0 0-4-4H4"></path>
+              </svg>
+            </button>
+            <button type="button" class="icon-btn" id="btn-refresh" title="Clear current board (R)" aria-label="Clear current board">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 12a9 9 0 1 1-2.64-6.36"></path>
+                <polyline points="21 3 21 9 15 9"></polyline>
+              </svg>
+            </button>
+            <button
+              type="button"
+              class="icon-btn"
+              id="sound-btn"
+              title="Toggle sound effects"
+              aria-label="Toggle sound effects"
+              aria-pressed="true"
+            >
+              <svg class="icon-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+                <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+              </svg>
+              <svg class="icon-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                <line x1="23" y1="9" x2="17" y2="15"></line>
+                <line x1="17" y1="9" x2="23" y2="15"></line>
+              </svg>
+            </button>
+          </div>
         </div>
-        <div class="refresh" title="refresh">
-          <i class="fa-solid fa-rotate-right"></i>
+
+        <!-- Primary Sidebar Actions: New Match (Always Accessible!) + Settings -->
+        <div class="side-primary-actions">
+          <button
+            type="button"
+            class="new-match-btn"
+            id="btn-new-match"
+            title="Reset scores to 0–0–0 and start Round 1 (N)"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path>
+              <polyline points="3 3 3 8 8 8"></polyline>
+            </svg>
+            <span>New Match</span>
+          </button>
+          <button
+            type="button"
+            class="settings-btn"
+            id="open-settings-btn"
+            aria-haspopup="dialog"
+            aria-controls="settings-backdrop"
+            title="Open Settings & Icon Studio (S)"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="3"></circle>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+            </svg>
+            <span>Settings</span>
+          </button>
         </div>
-      </div>
-      <div class="game">
-        <button class="box"></button>
-        <button class="box"></button>
-        <button class="box"></button>
-        <button class="box"></button>
-        <button class="box"></button>
-        <button class="box"></button>
-        <button class="box"></button>
-        <button class="box"></button>
-        <button class="box"></button>
-      </div>
-      <div class="fotter">
-        <div class="result Player1">
-          <i class="fa-solid fa-x i1"></i> =
-          <p>0</p>
+
+        <!-- Subtle Shortcut & Credit Footer -->
+        <div class="side-footer">
+          <div class="side-keys">
+            <kbd>1–9</kbd> play · <kbd>Z</kbd> undo · <kbd>R</kbd> clear · <kbd>N</kbd> new · <kbd>S</kbd> settings
+          </div>
+          <div class="side-credit">Made with ❤️ by <strong>Partha Pattanayak</strong></div>
         </div>
-        <div class="result Draw">
-          <p>Tie</p>
-          =
-          <p class="ds">0</p>
+      </aside>
+
+      <!-- Giant Centered Neon Brick Board (Uses Full Viewport Height!) -->
+      <main class="arena-main">
+        <div class="board-shell" id="board-shell">
+          <div class="board-grid" id="board-grid" role="grid" aria-label="Tic Tac Toe Grid">
+            <button type="button" class="box" data-index="0" aria-label="Cell 1"></button>
+            <button type="button" class="box" data-index="1" aria-label="Cell 2"></button>
+            <button type="button" class="box" data-index="2" aria-label="Cell 3"></button>
+            <button type="button" class="box" data-index="3" aria-label="Cell 4"></button>
+            <button type="button" class="box" data-index="4" aria-label="Cell 5"></button>
+            <button type="button" class="box" data-index="5" aria-label="Cell 6"></button>
+            <button type="button" class="box" data-index="6" aria-label="Cell 7"></button>
+            <button type="button" class="box" data-index="7" aria-label="Cell 8"></button>
+            <button type="button" class="box" data-index="8" aria-label="Cell 9"></button>
+          </div>
+
+          <!-- Glowing White Win Beam Overlay -->
+          <svg class="win-beam-svg" id="win-beam-svg" viewBox="0 0 300 300" aria-hidden="true">
+            <line class="beam-outer" id="beam-outer" x1="0" y1="0" x2="0" y2="0" />
+            <line class="beam-mid" id="beam-mid" x1="0" y1="0" x2="0" y2="0" />
+            <line class="beam-core" id="beam-core" x1="0" y1="0" x2="0" y2="0" />
+          </svg>
         </div>
-        <div class="result Player2">
-          <i class="fa-solid fa-o i2"></i> =
-          <p>0</p>
+      </main>
+    </div>
+
+    <!-- ==================== SETTINGS & ICON STUDIO POPUP ==================== -->
+    <div class="modal-backdrop" id="settings-backdrop" role="dialog" aria-modal="true" aria-labelledby="settings-title" hidden>
+      <div class="settings-modal">
+        <div class="sm-header">
+          <div>
+            <span class="sm-kicker">CUSTOMIZE ARENA</span>
+            <h2 class="sm-title" id="settings-title">Settings &amp; Icon Studio</h2>
+          </div>
+          <button type="button" class="modal-close" id="settings-close" aria-label="Close settings">✕</button>
+        </div>
+
+        <!-- Tabs -->
+        <div class="sm-tabs" role="tablist" aria-label="Settings sections">
+          <button type="button" class="sm-tab is-active" role="tab" aria-selected="true" data-tab="match">
+            Match Setup
+          </button>
+          <button type="button" class="sm-tab" role="tab" aria-selected="false" data-tab="icons">
+            Icon Studio
+          </button>
+          <button type="button" class="sm-tab" role="tab" aria-selected="false" data-tab="stats">
+            Stats &amp; Log
+          </button>
+        </div>
+
+        <!-- Scrollable Popup Body (keeps main page 100% locked/no-scroll) -->
+        <div class="sm-body">
+          <!-- TAB 1: MATCH SETUP -->
+          <div class="sm-pane is-active" data-pane="match">
+            <div class="form-row-2">
+              <div class="field-group">
+                <label class="field-label" for="draft-name-p1">Player 1 Name</label>
+                <div class="input-wrap">
+                  <span class="input-dot" id="draft-dot-p1"></span>
+                  <input type="text" id="draft-name-p1" maxlength="12" placeholder="Player 1" />
+                </div>
+              </div>
+              <div class="field-group">
+                <label class="field-label" for="draft-name-p2">Player 2 / AI Name</label>
+                <div class="input-wrap">
+                  <span class="input-dot" id="draft-dot-p2"></span>
+                  <input type="text" id="draft-name-p2" maxlength="12" placeholder="Player 2" />
+                </div>
+              </div>
+            </div>
+
+            <div class="field-group">
+              <span class="field-label">Game Mode</span>
+              <div class="seg-group">
+                <button type="button" class="seg-btn" data-draft-mode="pvp">2 Players</button>
+                <button type="button" class="seg-btn" data-draft-mode="ai">vs AI Bot</button>
+              </div>
+            </div>
+
+            <div class="field-group" id="draft-diff-group" hidden>
+              <span class="field-label">AI Difficulty</span>
+              <div class="seg-group seg-3">
+                <button type="button" class="seg-btn" data-draft-diff="easy">Easy</button>
+                <button type="button" class="seg-btn" data-draft-diff="smart">Smart</button>
+                <button type="button" class="seg-btn" data-draft-diff="hard">Pro (Minimax)</button>
+              </div>
+            </div>
+
+            <div class="field-group">
+              <span class="field-label">Who Goes First</span>
+              <div class="seg-group seg-3">
+                <button type="button" class="seg-btn" data-draft-starter="p1">Player 1</button>
+                <button type="button" class="seg-btn" data-draft-starter="p2">Player 2</button>
+                <button type="button" class="seg-btn" data-draft-starter="alt">Alternate</button>
+              </div>
+            </div>
+
+            <div class="field-group">
+              <span class="field-label">Neon Theme Preset</span>
+              <div class="theme-grid">
+                <button type="button" class="theme-chip" data-draft-theme="classic">
+                  <span class="swatch" style="--c1:#00b4ff; --c2:#ff2a4b;"></span>
+                  <span>Classic Neon</span>
+                </button>
+                <button type="button" class="theme-chip" data-draft-theme="cyber">
+                  <span class="swatch" style="--c1:#00f5c4; --c2:#ffd60a;"></span>
+                  <span>Cyber Mint</span>
+                </button>
+                <button type="button" class="theme-chip" data-draft-theme="vapor">
+                  <span class="swatch" style="--c1:#9d4edd; --c2:#ff2e97;"></span>
+                  <span>Vaporwave</span>
+                </button>
+                <button type="button" class="theme-chip" data-draft-theme="inferno">
+                  <span class="swatch" style="--c1:#38bdf8; --c2:#ff6b1a;"></span>
+                  <span>Inferno Ice</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="danger-row">
+              <div class="danger-meta">
+                <span class="danger-title">Reset Match &amp; Data</span>
+                <span class="danger-note">Clear scores only, or factory reset everything</span>
+              </div>
+              <div class="danger-btns">
+                <button type="button" class="action-btn secondary small" id="btn-reset-scores">Reset Scores</button>
+                <button type="button" class="action-btn danger small" id="btn-factory-reset">Factory Reset</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- TAB 2: ICON STUDIO -->
+          <div class="sm-pane" data-pane="icons">
+            <div class="preview-strip">
+              <div class="preview-box">
+                <div class="preview-tile" id="draft-preview-p1"></div>
+                <span class="preview-lbl" id="draft-preview-lbl-p1">Player 1</span>
+              </div>
+              <span class="preview-vs">VS</span>
+              <div class="preview-box">
+                <div class="preview-tile" id="draft-preview-p2"></div>
+                <span class="preview-lbl" id="draft-preview-lbl-p2">Player 2</span>
+              </div>
+            </div>
+
+            <div class="field-group">
+              <span class="field-label">Editing Player</span>
+              <div class="seg-group">
+                <button type="button" class="seg-btn is-active" data-edit-player="p1" id="edit-tab-p1">Player 1</button>
+                <button type="button" class="seg-btn" data-edit-player="p2" id="edit-tab-p2">Player 2</button>
+              </div>
+            </div>
+
+            <div class="field-group">
+              <span class="field-label">Choose Neon Tube Icon (8 Unique Shapes)</span>
+              <div class="icon-grid" id="icon-picker-grid"></div>
+            </div>
+
+            <div class="field-group">
+              <span class="field-label">Choose Neon Glow Color</span>
+              <div class="color-row" id="color-picker-row"></div>
+            </div>
+
+            <button type="button" class="action-btn secondary full-w" id="btn-swap-draft">
+              ⇄ Swap Player 1 &amp; Player 2 Icons &amp; Colors
+            </button>
+          </div>
+
+          <!-- TAB 3: STATS & LOG -->
+          <div class="sm-pane" data-pane="stats">
+            <div class="stats-grid">
+              <div class="stat-card">
+                <span class="stat-label">Rounds</span>
+                <span class="stat-value" id="stat-total">0</span>
+              </div>
+              <div class="stat-card">
+                <span class="stat-label">Best Streak</span>
+                <span class="stat-value accent-gold" id="stat-best-streak">0</span>
+                <span class="stat-note" id="stat-best-holder">No streak yet</span>
+              </div>
+              <div class="stat-card">
+                <span class="stat-label">Fastest Win</span>
+                <span class="stat-value accent-cyan" id="stat-fastest">—</span>
+              </div>
+              <div class="stat-card">
+                <span class="stat-label">Avg Moves</span>
+                <span class="stat-value accent-pink" id="stat-avg-moves">—</span>
+              </div>
+            </div>
+
+            <div class="ratio-card">
+              <div class="ratio-head">
+                <span id="ratio-label-p1">Player 1: 0%</span>
+                <span id="ratio-label-draw">Ties: 0%</span>
+                <span id="ratio-label-p2">Player 2: 0%</span>
+              </div>
+              <div class="ratio-bar">
+                <div class="ratio-seg seg-p1" id="ratio-seg-p1" style="width: 33.3%"></div>
+                <div class="ratio-seg seg-draw" id="ratio-seg-draw" style="width: 33.4%"></div>
+                <div class="ratio-seg seg-p2" id="ratio-seg-p2" style="width: 33.3%"></div>
+              </div>
+            </div>
+
+            <div class="log-head">
+              <span class="field-label">Recent Match History</span>
+              <button type="button" class="text-btn" id="btn-clear-history">Clear Log</button>
+            </div>
+            <ul class="history-list" id="history-list">
+              <li class="history-empty">Play your first round to log results!</li>
+            </ul>
+          </div>
+        </div>
+
+        <!-- Sticky Popup Footer: Cancel / Save Changes -->
+        <div class="sm-footer">
+          <span class="sm-dirty-hint" id="sm-dirty-hint">Edit anything above, then save</span>
+          <div class="sm-footer-btns">
+            <button type="button" class="action-btn secondary" id="settings-cancel">Cancel</button>
+            <button type="button" class="action-btn primary" id="settings-save">Save Changes</button>
+          </div>
         </div>
       </div>
     </div>
-    <div class="blank hide">
-      <div class="show-winner">
-        <p class="You-win">You Win 🎉</p>
-        <div class="winner">
-          <i class="fa-solid fa-x i1"></i>
-          <p>TAKES THE ROUND</p>
-        </div>
-        <div class="Next-round-starter">
-          <button class="btn1">QUITE</button>
-          <button class="btn2">Next Round</button>
+
+    <!-- Victory / Draw Modal -->
+    <div class="modal-backdrop" id="win-backdrop" role="dialog" aria-modal="true" aria-labelledby="win-title" hidden>
+      <div class="win-modal" id="win-modal">
+        <button type="button" class="modal-close" id="win-close" title="Close & start next round" aria-label="Close and start next round">✕</button>
+        <div class="modal-tag" id="win-tag">VICTORY</div>
+        <div class="modal-icon" id="win-icon" aria-hidden="true"></div>
+        <h2 class="modal-title" id="win-title">Player 1 Wins!</h2>
+        <p class="modal-sub" id="win-sub">Clean win in 5 moves</p>
+        <div class="modal-actions-wrap">
+          <button type="button" class="action-btn primary full-w" id="win-next">Next Round →</button>
+          <div class="modal-actions-sub">
+            <button type="button" class="action-btn secondary small" id="win-view">View Board</button>
+            <button type="button" class="action-btn danger small" id="win-new-match">New Match</button>
+          </div>
         </div>
       </div>
     </div>
+
+    <!-- Toast Feedback -->
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
     <script src="Script.js"></script>
   </body>
 </html>
