@@ -68,6 +68,11 @@
     theme: 'classic',
     texture: 'brick', // 'brick' | 'carbon' | 'obsidian' | 'grid'
     showHints: true,
+    rule: 'classic', // 'classic' | 'infinite'
+    seriesTarget: 0, // 0 = Endless, 3 = First to 3, 5 = First to 5
+    turnTimer: 0, // 0 = Off, 5 | 10 | 15 seconds
+    bgIntensity: 'high', // 'high' | 'subtle' | 'static'
+    soundPack: 'arcade', // 'arcade' | 'glass' | 'retro'
     mode: 'pvp',
     difficulty: 'smart',
     starter: 'p1',
@@ -116,14 +121,20 @@
 
   // ---- Runtime Match & Draft State ----
   let board = Array(9).fill(null);
+  let queues = { p1: [], p2: [] }; // For Infinite 3-Mark Mode
   let moveStack = [];
   let currentTurn = state.starter === 'p2' ? 'p2' : 'p1';
   let gameOver = false;
   let roundResult = null; // null | 'p1' | 'p2' | 'draw'
+  let championWinner = null; // null | 'p1' | 'p2'
   let aiBusy = false;
   let aiTimer = null;
   let winTimer = null;
   let toastTimer = null;
+  let blitzInterval = null;
+  let blitzRemainingMs = 0;
+  let blitzLastSec = 0;
+  let bgRafId = null;
 
   // Draft object used inside Settings popup (applied ONLY on Save Changes!)
   let draft = null;
@@ -155,6 +166,15 @@
   const turnIcon = document.getElementById('turn-icon');
   const turnName = document.getElementById('turn-name');
   const turnStatus = document.getElementById('turn-status');
+  const blitzChip = document.getElementById('blitz-chip');
+  const blitzTime = document.getElementById('blitz-time');
+  const duelBar = document.getElementById('duel-bar');
+  const duelBarFill = document.getElementById('duel-bar-fill');
+  const seriesBar = document.getElementById('series-bar');
+  const seriesLabel = document.getElementById('series-label');
+  const seriesScore = document.getElementById('series-score');
+  const seriesPipsP1 = document.getElementById('series-pips-p1');
+  const seriesPipsP2 = document.getElementById('series-pips-p2');
   const postRoundBar = document.getElementById('post-round-bar');
   const sideNewMatch = document.getElementById('side-new-match');
   const sideNextRound = document.getElementById('side-next-round');
@@ -287,11 +307,41 @@
   }
 
   const SFX = {
-    place: (p) => tone(p === 'p1' ? 390 : 320, p === 'p1' ? 580 : 440, 0.11, 'triangle', 0.09),
-    click: () => tone(540, 680, 0.06, 'sine', 0.05),
+    place: (p) => {
+      const pack = state.soundPack || 'arcade';
+      if (pack === 'glass') {
+        tone(p === 'p1' ? 680 : 540, p === 'p1' ? 880 : 720, 0.16, 'sine', 0.065);
+        tone(p === 'p1' ? 1020 : 810, p === 'p1' ? 1240 : 960, 0.09, 'sine', 0.025, 0.02);
+      } else if (pack === 'retro') {
+        tone(p === 'p1' ? 320 : 220, p === 'p1' ? 640 : 420, 0.08, 'square', 0.045);
+      } else {
+        tone(p === 'p1' ? 390 : 320, p === 'p1' ? 580 : 440, 0.11, 'triangle', 0.09);
+      }
+    },
+    vanish: () => {
+      const pack = state.soundPack || 'arcade';
+      if (pack === 'retro') tone(480, 140, 0.14, 'square', 0.035);
+      else tone(520, 190, 0.18, 'sine', 0.055);
+    },
+    tick: () => tone(920, 760, 0.04, 'sine', 0.03),
+    click: () => {
+      const pack = state.soundPack || 'arcade';
+      if (pack === 'retro') tone(600, 760, 0.045, 'square', 0.03);
+      else if (pack === 'glass') tone(820, 960, 0.06, 'sine', 0.04);
+      else tone(540, 680, 0.06, 'sine', 0.05);
+    },
     save: () => { tone(520, 680, 0.09, 'triangle', 0.07); tone(780, 960, 0.12, 'triangle', 0.06, 0.06); },
     undo: () => tone(420, 260, 0.1, 'sine', 0.06),
-    win: () => [523.25, 659.25, 783.99, 1046.5].forEach((n, i) => tone(n, n, 0.28, 'triangle', 0.085, i * 0.08)),
+    win: () => {
+      const type = state.soundPack === 'retro' ? 'square' : state.soundPack === 'glass' ? 'sine' : 'triangle';
+      const vol = state.soundPack === 'retro' ? 0.045 : 0.08;
+      [523.25, 659.25, 783.99, 1046.5].forEach((n, i) => tone(n, n, 0.28, type, vol, i * 0.08));
+    },
+    champion: () => {
+      const type = state.soundPack === 'retro' ? 'square' : 'triangle';
+      const vol = state.soundPack === 'retro' ? 0.05 : 0.09;
+      [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((n, i) => tone(n, n, 0.38, type, vol, i * 0.09));
+    },
     draw: () => { tone(300, 230, 0.2, 'sine', 0.07); tone(240, 185, 0.24, 'triangle', 0.06, 0.11); },
   };
 
@@ -387,21 +437,28 @@
     body.dataset.theme = state.theme;
     body.dataset.texture = state.texture || 'brick';
     body.dataset.hints = state.showHints === false ? 'off' : 'on';
+    body.dataset.bg = state.bgIntensity || 'high';
+    syncBgAnimationLoop();
 
     // Sync live brand header mini-icons to actual chosen icons & colors
     if (brandIconP1) brandIconP1.innerHTML = renderNeonSVG(state.icons.p1, c1, { compact: true });
     if (brandIconP2) brandIconP2.innerHTML = renderNeonSVG(state.icons.p2, c2, { compact: true });
 
     const diffMap = { easy: 'Easy', smart: 'Smart', hard: 'Pro' };
-    const texMap = { brick: 'Dark Brick', carbon: 'Carbon Fiber', obsidian: 'Obsidian', grid: 'Grid Glass' };
-    const texLabel = texMap[state.texture] || 'Dark Brick';
+    const ruleBadge = state.rule === 'infinite' ? '∞ Infinite' : 'Classic';
+    const tourBadge = state.seriesTarget > 0 ? ` · FT${state.seriesTarget}` : '';
     modeTag.textContent = state.mode === 'ai'
-      ? `vs AI (${diffMap[state.difficulty]}) · ${texLabel}`
-      : `2 Players · ${texLabel}`;
+      ? `vs AI (${diffMap[state.difficulty]}) · ${ruleBadge}${tourBadge}`
+      : `2P · ${ruleBadge}${tourBadge}`;
     soundBtn.setAttribute('aria-pressed', String(state.sound));
   }
 
   function renderBoard({ force = false } = {}) {
+    const expiringIdx =
+      !gameOver && state.rule === 'infinite' && queues[currentTurn].length >= 3
+        ? queues[currentTurn][0]
+        : -1;
+
     boxes.forEach((box, idx) => {
       const owner = board[idx];
       if (owner) {
@@ -415,8 +472,9 @@
         } else {
           box.disabled = true;
         }
+        box.classList.toggle('is-expiring', idx === expiringIdx);
       } else {
-        box.classList.remove('is-p1', 'is-p2', 'is-just-placed');
+        box.classList.remove('is-p1', 'is-p2', 'is-just-placed', 'is-expiring');
         const col = getColorObj(state.colors[currentTurn]);
         box.disabled = gameOver;
         const hintHTML = gameOver ? '' : `<span class="key-hint" aria-hidden="true">${idx + 1}</span>`;
@@ -515,6 +573,21 @@
     cardP1.classList.toggle('is-turn', currentTurn === 'p1' && !gameOver);
     cardP2.classList.toggle('is-turn', currentTurn === 'p2' && !gameOver);
 
+    // Render Tournament Series Progress Bar & Pips
+    if (state.seriesTarget > 0) {
+      seriesBar.hidden = false;
+      seriesLabel.textContent = `FIRST TO ${state.seriesTarget}`;
+      seriesScore.textContent = `${state.scores.p1} – ${state.scores.p2}`;
+      const makePips = (count, cls) =>
+        Array.from({ length: state.seriesTarget }, (_, i) =>
+          `<span class="pip${i < count ? ` ${cls}` : ''}"></span>`
+        ).join('');
+      seriesPipsP1.innerHTML = makePips(state.scores.p1, 'is-filled-p1');
+      seriesPipsP2.innerHTML = makePips(state.scores.p2, 'is-filled-p2');
+    } else {
+      seriesBar.hidden = true;
+    }
+
     // Show post-round bar only when viewing a finished board with modal closed
     if (postRoundBar) {
       postRoundBar.hidden = !(gameOver && winBackdrop.hidden);
@@ -595,6 +668,11 @@
       theme: state.theme,
       texture: state.texture || 'brick',
       showHints: state.showHints !== false,
+      rule: state.rule || 'classic',
+      seriesTarget: Number(state.seriesTarget) || 0,
+      turnTimer: Number(state.turnTimer) || 0,
+      bgIntensity: state.bgIntensity || 'high',
+      soundPack: state.soundPack || 'arcade',
       mode: state.mode,
       difficulty: state.difficulty,
       starter: state.starter,
@@ -639,6 +717,21 @@
     });
     document.querySelectorAll('[data-draft-texture]').forEach((b) => {
       b.classList.toggle('is-active', b.dataset.draftTexture === draft.texture);
+    });
+    document.querySelectorAll('[data-draft-rule]').forEach((b) => {
+      b.classList.toggle('is-active', b.dataset.draftRule === draft.rule);
+    });
+    document.querySelectorAll('[data-draft-series]').forEach((b) => {
+      b.classList.toggle('is-active', Number(b.dataset.draftSeries) === Number(draft.seriesTarget));
+    });
+    document.querySelectorAll('[data-draft-timer]').forEach((b) => {
+      b.classList.toggle('is-active', Number(b.dataset.draftTimer) === Number(draft.turnTimer));
+    });
+    document.querySelectorAll('[data-draft-bg]').forEach((b) => {
+      b.classList.toggle('is-active', b.dataset.draftBg === draft.bgIntensity);
+    });
+    document.querySelectorAll('[data-draft-sfx]').forEach((b) => {
+      b.classList.toggle('is-active', b.dataset.draftSfx === draft.soundPack);
     });
     if (draftHintsToggle) {
       draftHintsToggle.setAttribute('aria-checked', String(draft.showHints));
@@ -710,6 +803,7 @@
   function openSettingsModal(initialTab = 'match') {
     SFX.click();
     clearTimeout(aiTimer);
+    stopBlitzTimer();
     aiBusy = false;
     factoryConfirmArmed = false;
     if (btnFactoryReset) btnFactoryReset.textContent = 'Factory Reset';
@@ -729,16 +823,20 @@
     setTimeout(() => {
       if (!settingsBackdrop.classList.contains('is-open')) {
         settingsBackdrop.hidden = true;
-        // Resume AI if modal interrupted its pending turn
-        if (!gameOver && state.mode === 'ai' && currentTurn === 'p2' && !aiBusy) {
-          aiBusy = true;
-          renderHUD();
-          clearTimeout(aiTimer);
-          aiTimer = setTimeout(() => {
-            const mv = pickAIMove();
-            aiBusy = false;
-            if (mv !== -1) makeMove(mv, true);
-          }, 360);
+        // Resume AI / Blitz timer if modal interrupted active play
+        if (!gameOver) {
+          if (state.mode === 'ai' && currentTurn === 'p2' && !aiBusy) {
+            aiBusy = true;
+            renderHUD();
+            clearTimeout(aiTimer);
+            aiTimer = setTimeout(() => {
+              const mv = pickAIMove();
+              aiBusy = false;
+              if (mv !== -1) makeMove(mv, true);
+            }, 360);
+          } else {
+            startBlitzTimer();
+          }
         }
       }
     }, 240);
@@ -748,10 +846,17 @@
     if (!draft) return;
     const modeChanged = draft.mode !== state.mode;
     const starterChanged = draft.starter !== state.starter;
+    const ruleChanged = draft.rule !== state.rule;
+    const seriesChanged = Number(draft.seriesTarget) !== Number(state.seriesTarget);
 
     state.theme = draft.theme;
     state.texture = draft.texture;
     state.showHints = draft.showHints;
+    state.rule = draft.rule;
+    state.seriesTarget = Number(draft.seriesTarget) || 0;
+    state.turnTimer = Number(draft.turnTimer) || 0;
+    state.bgIntensity = draft.bgIntensity;
+    state.soundPack = draft.soundPack;
     state.mode = draft.mode;
     state.difficulty = draft.difficulty;
     state.starter = draft.starter;
@@ -766,10 +871,11 @@
     SFX.save();
     closeSettingsModal();
 
-    if (modeChanged || starterChanged) {
-      startNewRound({ advanceRound: false, resetScores: false });
+    if (modeChanged || starterChanged || ruleChanged || seriesChanged) {
+      startNewRound({ advanceRound: false, resetScores: seriesChanged || ruleChanged });
     } else {
       refreshMainScreen({ forceBoard: true });
+      startBlitzTimer();
     }
     showToast('Changes saved!');
   }
@@ -831,21 +937,33 @@
     [beamOuter, beamMid, beamCore].forEach((line) => { line.style.strokeDashoffset = '0'; });
   }
 
-  // ---- Victory / Draw Modal ----
-  function openWinModal(result, moves) {
+  // ---- Victory / Draw / Champion Trophy Modal ----
+  function openWinModal(result, moves, isChampion = false) {
+    winModal.classList.toggle('is-champion', isChampion);
     if (result === 'draw') {
       winModal.style.setProperty('--modal-rgb', '148, 163, 184');
       winTag.textContent = 'DEADLOCK';
       winIcon.innerHTML = '<div class="modal-draw-emoji">🤝</div>';
       winTitle.textContent = "It's a Tie!";
       winSub.textContent = `Board filled in ${moves} moves`;
+      winNext.textContent = 'Next Round →';
+    } else if (isChampion) {
+      winModal.style.setProperty('--modal-rgb', '255, 214, 10');
+      winTag.textContent = `TOURNAMENT CHAMPION · FT${state.seriesTarget}`;
+      winIcon.innerHTML = '<div class="champ-trophy">🏆</div>';
+      winTitle.textContent = `${getName(state, result)} Reigns!`;
+      winSub.textContent = `Won the series ${state.scores.p1} – ${state.scores.p2}`;
+      winNext.textContent = 'Play New Series →';
     } else {
       const col = getColorObj(state.colors[result]);
       winModal.style.setProperty('--modal-rgb', col.rgb);
-      winTag.textContent = 'VICTORY';
+      winTag.textContent = state.rule === 'infinite' ? 'INFINITE VICTORY' : 'VICTORY';
       winIcon.innerHTML = renderNeonSVG(state.icons[result], col);
       winTitle.textContent = `${getName(state, result)} Wins!`;
-      winSub.textContent = `Clean win in ${moves} moves`;
+      winSub.textContent = state.seriesTarget > 0
+        ? `Series ${state.scores.p1}–${state.scores.p2} (First to ${state.seriesTarget}) · ${moves} moves`
+        : `Clean win in ${moves} moves`;
+      winNext.textContent = 'Next Round →';
     }
     winBackdrop.hidden = false;
     if (postRoundBar) postRoundBar.hidden = true;
@@ -882,9 +1000,91 @@
     return best;
   }
 
+  // ---- Blitz Turn Timer Engine ----
+  function stopBlitzTimer() {
+    clearInterval(blitzInterval);
+    blitzInterval = null;
+    if (blitzChip) {
+      blitzChip.hidden = true;
+      blitzChip.classList.remove('is-urgent');
+    }
+    if (duelBar) {
+      duelBar.classList.remove('is-blitz', 'is-urgent');
+    }
+    if (duelBarFill) {
+      duelBarFill.style.transform = '';
+    }
+  }
+
+  function startBlitzTimer() {
+    stopBlitzTimer();
+    const limitSec = Number(state.turnTimer) || 0;
+    if (limitSec <= 0 || gameOver || !settingsBackdrop.hidden || !winBackdrop.hidden) return;
+    if (state.mode === 'ai' && currentTurn === 'p2') return; // AI replies immediately
+
+    blitzRemainingMs = limitSec * 1000;
+    blitzLastSec = limitSec;
+    blitzChip.hidden = false;
+    blitzTime.textContent = String(limitSec);
+    duelBar.classList.add('is-blitz');
+    duelBarFill.style.transform = 'scaleX(1)';
+
+    const startTs = performance.now();
+    const totalMs = limitSec * 1000;
+    blitzInterval = setInterval(() => {
+      if (gameOver || !settingsBackdrop.hidden || !winBackdrop.hidden) {
+        stopBlitzTimer();
+        return;
+      }
+      const elapsed = performance.now() - startTs;
+      blitzRemainingMs = Math.max(0, totalMs - elapsed);
+      const secLeft = Math.ceil(blitzRemainingMs / 1000);
+      const frac = blitzRemainingMs / totalMs;
+
+      blitzTime.textContent = String(secLeft);
+      duelBarFill.style.transform = `scaleX(${frac.toFixed(3)})`;
+
+      const urgent = blitzRemainingMs <= 3000;
+      blitzChip.classList.toggle('is-urgent', urgent);
+      duelBar.classList.toggle('is-urgent', urgent);
+
+      if (secLeft !== blitzLastSec && secLeft > 0 && secLeft <= 3) {
+        SFX.tick();
+      }
+      blitzLastSec = secLeft;
+
+      if (blitzRemainingMs <= 0) {
+        stopBlitzTimer();
+        const empty = board.map((v, i) => (v === null ? i : -1)).filter((i) => i !== -1);
+        if (empty.length > 0 && !gameOver) {
+          const randIdx = empty[Math.floor(Math.random() * empty.length)];
+          showToast(`Time up! Auto-played cell ${randIdx + 1}`);
+          makeMove(randIdx, false);
+        }
+      }
+    }, 80);
+  }
+
   function pickAIMove() {
     const empty = board.map((v, i) => (v === null ? i : -1)).filter((i) => i !== -1);
     if (empty.length === 0) return -1;
+
+    // Infinite Mode AI: checks immediate win/block accounting for vanishing oldest mark!
+    if (state.rule === 'infinite') {
+      const simulate = (player, idx) => {
+        const c = [...board];
+        if (queues[player].length >= 3) c[queues[player][0]] = null;
+        c[idx] = player;
+        return checkWinner(c);
+      };
+      if (state.difficulty !== 'easy') {
+        for (const idx of empty) { if (simulate('p2', idx)) return idx; }
+        for (const idx of empty) { if (simulate('p1', idx)) return idx; }
+      }
+      if (state.difficulty === 'hard' && board[4] === null) return 4;
+      return empty[Math.floor(Math.random() * empty.length)];
+    }
+
     if (state.difficulty === 'easy') return empty[Math.floor(Math.random() * empty.length)];
     if (state.difficulty === 'smart' && Math.random() < 0.28) {
       for (const idx of empty) { const c = [...board]; c[idx] = 'p2'; if (checkWinner(c)) return idx; }
@@ -908,9 +1108,35 @@
     if (!settingsBackdrop.hidden || !winBackdrop.hidden) return;
     if (aiBusy && !fromAI) return;
 
+    stopBlitzTimer();
     const player = currentTurn;
+    let removedEntry = null;
+
+    // Infinite 3-Mark Twist: placing 4th mark smoothly vanishes oldest mark!
+    if (state.rule === 'infinite' && queues[player].length >= 3) {
+      const oldIdx = queues[player].shift();
+      removedEntry = { index: oldIdx, player };
+      board[oldIdx] = null;
+      const oldBox = boxes[oldIdx];
+      const oldCol = getColorObj(state.colors[player]);
+      const ghostVanish = renderNeonSVG(state.icons[player], oldCol);
+      oldBox.classList.remove('is-p1', 'is-p2', 'is-expiring', 'is-just-placed');
+      oldBox.disabled = false;
+      oldBox.innerHTML = `<span class="mark-vanish" aria-hidden="true">${ghostVanish}</span>`;
+      SFX.vanish();
+      setTimeout(() => {
+        if (board[oldIdx] === null) {
+          const hintHTML = gameOver ? '' : `<span class="key-hint" aria-hidden="true">${oldIdx + 1}</span>`;
+          oldBox.innerHTML = gameOver
+            ? ''
+            : `${hintHTML}<span class="ghost-wrap">${renderNeonSVG(state.icons[currentTurn], getColorObj(state.colors[currentTurn]))}</span>`;
+        }
+      }, 340);
+    }
+
     board[index] = player;
-    moveStack.push({ index, player });
+    queues[player].push(index);
+    moveStack.push({ index, player, removed: removedEntry });
 
     const box = boxes[index];
     const col = getColorObj(state.colors[player]);
@@ -944,6 +1170,9 @@
         state.bestStreak = { player: outcome.winner, name: getName(state, outcome.winner), count: state.streak.count };
       }
 
+      const isChamp = state.seriesTarget > 0 && state.scores[outcome.winner] >= state.seriesTarget;
+      championWinner = isChamp ? outcome.winner : null;
+
       state.history.unshift({
         winner: outcome.winner,
         winnerName: getName(state, outcome.winner),
@@ -957,21 +1186,30 @@
       saveState();
 
       boardShell.classList.add('has-winner');
+      boxes.forEach((b) => b.classList.remove('is-expiring'));
       outcome.pattern.forEach((i) => boxes[i].classList.add('is-winner'));
       boxes.forEach((b) => (b.disabled = true));
       showWinBeam(outcome.pattern);
-      SFX.win();
-      burstConfetti(getColorObj(state.colors[outcome.winner]).hex);
+
+      if (isChamp) {
+        SFX.champion();
+        burstConfetti('#ffd60a');
+        setTimeout(() => burstConfetti(getColorObj(state.colors[outcome.winner]).hex), 240);
+      } else {
+        SFX.win();
+        burstConfetti(getColorObj(state.colors[outcome.winner]).hex);
+      }
       renderHUD();
 
       clearTimeout(winTimer);
-      winTimer = setTimeout(() => openWinModal(outcome.winner, moves), 650);
+      winTimer = setTimeout(() => openWinModal(outcome.winner, moves, isChamp), 650);
       return;
     }
 
-    if (board.every(Boolean)) {
+    if (state.rule !== 'infinite' && board.every(Boolean)) {
       gameOver = true;
       roundResult = 'draw';
+      championWinner = null;
       aiBusy = false;
       const moves = moveStack.length;
       state.scores.draw++;
@@ -990,7 +1228,7 @@
       SFX.draw();
       renderHUD();
       clearTimeout(winTimer);
-      winTimer = setTimeout(() => openWinModal('draw', moves), 480);
+      winTimer = setTimeout(() => openWinModal('draw', moves, false), 480);
       return;
     }
 
@@ -1007,23 +1245,28 @@
         aiBusy = false;
         if (mv !== -1) makeMove(mv, true);
       }, 360);
+    } else {
+      startBlitzTimer();
     }
   }
 
   function startNewRound({ advanceRound = true, resetScores = false } = {}) {
     clearTimeout(aiTimer);
     clearTimeout(winTimer);
+    stopBlitzTimer();
     aiBusy = false;
     closeWinModal({ showBar: false });
     if (postRoundBar) postRoundBar.hidden = true;
     hideWinBeam();
 
     board = Array(9).fill(null);
+    queues = { p1: [], p2: [] };
     moveStack = [];
     gameOver = false;
     roundResult = null;
+    championWinner = null;
     boardShell.classList.remove('has-winner', 'is-draw', 'is-ai-thinking');
-    boxes.forEach((b) => b.classList.remove('is-winner', 'is-p1', 'is-p2'));
+    boxes.forEach((b) => b.classList.remove('is-winner', 'is-p1', 'is-p2', 'is-expiring'));
 
     if (resetScores) {
       state.scores = { p1: 0, p2: 0, draw: 0 };
@@ -1054,12 +1297,15 @@
         aiBusy = false;
         if (mv !== -1) makeMove(mv, true);
       }, 360);
+    } else {
+      startBlitzTimer();
     }
   }
 
   function undoLastMove() {
     if (gameOver || moveStack.length === 0) return;
     clearTimeout(aiTimer);
+    stopBlitzTimer();
     aiBusy = false;
     SFX.undo();
     const steps = state.mode === 'ai' && moveStack.length >= 2 && moveStack[moveStack.length - 1].player === 'p2' ? 2 : 1;
@@ -1067,10 +1313,16 @@
       const last = moveStack.pop();
       if (!last) break;
       board[last.index] = null;
+      queues[last.player] = queues[last.player].filter((idx) => idx !== last.index);
+      if (last.removed) {
+        board[last.removed.index] = last.removed.player;
+        queues[last.removed.player].unshift(last.removed.index);
+      }
       currentTurn = last.player;
     }
-    renderBoard();
+    renderBoard({ force: true });
     renderHUD();
+    startBlitzTimer();
   }
 
   function triggerNewMatch() {
@@ -1218,6 +1470,55 @@
     });
   });
 
+  document.querySelectorAll('[data-draft-rule]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (!draft) return;
+      SFX.click();
+      draft.rule = btn.dataset.draftRule;
+      renderDraftUI();
+    });
+  });
+
+  document.querySelectorAll('[data-draft-series]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (!draft) return;
+      SFX.click();
+      draft.seriesTarget = Number(btn.dataset.draftSeries) || 0;
+      renderDraftUI();
+    });
+  });
+
+  document.querySelectorAll('[data-draft-timer]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (!draft) return;
+      SFX.click();
+      draft.turnTimer = Number(btn.dataset.draftTimer) || 0;
+      renderDraftUI();
+    });
+  });
+
+  document.querySelectorAll('[data-draft-bg]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (!draft) return;
+      SFX.click();
+      draft.bgIntensity = btn.dataset.draftBg;
+      renderDraftUI();
+    });
+  });
+
+  document.querySelectorAll('[data-draft-sfx]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (!draft) return;
+      draft.soundPack = btn.dataset.draftSfx;
+      // Play live preview chime using the selected pack
+      const prevPack = state.soundPack;
+      state.soundPack = draft.soundPack;
+      SFX.place('p1');
+      state.soundPack = prevPack;
+      renderDraftUI();
+    });
+  });
+
   if (draftHintsToggle) {
     draftHintsToggle.addEventListener('click', () => {
       if (!draft) return;
@@ -1269,10 +1570,11 @@
     showToast(wasFinished ? 'Next round started!' : 'Board cleared');
   });
 
-  // X button on win/draw modal directly starts Next Round (Option 2!)
+  // X button on win/draw modal directly starts Next Round (or New Series if Champion!)
   winClose.addEventListener('click', () => {
     SFX.click();
-    startNewRound({ advanceRound: true, resetScores: false });
+    if (championWinner) startNewRound({ advanceRound: false, resetScores: true });
+    else startNewRound({ advanceRound: true, resetScores: false });
   });
   // View Board closes modal so player can inspect final board, revealing sidebar actions
   winView.addEventListener('click', () => closeWinModal({ showBar: true }));
@@ -1283,7 +1585,12 @@
   });
   winNext.addEventListener('click', () => {
     SFX.click();
-    startNewRound({ advanceRound: true, resetScores: false });
+    if (championWinner) {
+      startNewRound({ advanceRound: false, resetScores: true });
+      showToast('New tournament started!');
+    } else {
+      startNewRound({ advanceRound: true, resetScores: false });
+    }
   });
   sideNewMatch.addEventListener('click', () => {
     SFX.click();
@@ -1292,7 +1599,8 @@
   });
   sideNextRound.addEventListener('click', () => {
     SFX.click();
-    startNewRound({ advanceRound: true, resetScores: false });
+    if (championWinner) startNewRound({ advanceRound: false, resetScores: true });
+    else startNewRound({ advanceRound: true, resetScores: false });
   });
   winBackdrop.addEventListener('click', (e) => {
     if (e.target === winBackdrop) closeWinModal({ showBar: true });
@@ -1365,18 +1673,22 @@
   }
 
   function drawBgFrame(ts) {
-    if (!bgCtx) return;
+    if (!bgCtx || state.bgIntensity === 'static') {
+      bgRafId = null;
+      return;
+    }
     bgCtx.clearRect(0, 0, bgW, bgH);
 
     const c1 = getColorObj(state.colors.p1);
     const c2 = getColorObj(state.colors.p2);
+    const subtleScale = state.bgIntensity === 'subtle' ? 0.48 : 1;
 
     // Floating Neon Glyphs (X, O, Sparkles)
     for (let i = 0; i < bgGlyphs.length; i++) {
       const g = bgGlyphs[i];
-      g.y += g.vy;
-      g.x += g.vx + Math.sin(ts * 0.0009 + g.swayPhase) * 0.24;
-      g.rot += g.vRot;
+      g.y += g.vy * subtleScale;
+      g.x += (g.vx + Math.sin(ts * 0.0009 + g.swayPhase) * 0.24) * subtleScale;
+      g.rot += g.vRot * subtleScale;
 
       if (g.y < -48) {
         g.y = bgH + 48;
@@ -1389,11 +1701,11 @@
       bgCtx.save();
       bgCtx.translate(g.x, g.y);
       bgCtx.rotate(g.rot);
-      bgCtx.globalAlpha = g.alpha;
+      bgCtx.globalAlpha = g.alpha * (state.bgIntensity === 'subtle' ? 0.55 : 1);
       bgCtx.strokeStyle = col.hex;
       bgCtx.fillStyle = col.core;
       bgCtx.shadowColor = col.hex;
-      bgCtx.shadowBlur = 18;
+      bgCtx.shadowBlur = state.bgIntensity === 'subtle' ? 8 : 18;
       bgCtx.lineWidth = Math.max(2.4, g.size * 0.15);
       bgCtx.lineCap = 'round';
 
@@ -1426,51 +1738,66 @@
       bgCtx.restore();
     }
 
-    // Crisp Neon Shooting Streaks
-    bgStreakTimer += 1;
-    if (bgStreakTimer > 95 && bgStreaks.length < 4) {
-      bgStreakTimer = 0;
-      const isP1 = Math.random() > 0.5;
-      bgStreaks.push({
-        x: Math.random() * bgW * 0.68,
-        y: Math.random() * bgH * 0.48,
-        len: Math.random() * 140 + 90,
-        spd: Math.random() * 6.5 + 5,
-        angle: 0.4 + (Math.random() - 0.5) * 0.16,
-        color: isP1 ? c1.hex : c2.hex,
-        life: 1,
-      });
-    }
-
-    for (let i = bgStreaks.length - 1; i >= 0; i--) {
-      const s = bgStreaks[i];
-      s.x += Math.cos(s.angle) * s.spd;
-      s.y += Math.sin(s.angle) * s.spd;
-      s.life -= 0.013;
-      if (s.life <= 0) {
-        bgStreaks.splice(i, 1);
-        continue;
+    // Crisp Neon Shooting Streaks (only on High intensity)
+    if (state.bgIntensity !== 'subtle') {
+      bgStreakTimer += 1;
+      if (bgStreakTimer > 95 && bgStreaks.length < 4) {
+        bgStreakTimer = 0;
+        const isP1 = Math.random() > 0.5;
+        bgStreaks.push({
+          x: Math.random() * bgW * 0.68,
+          y: Math.random() * bgH * 0.48,
+          len: Math.random() * 140 + 90,
+          spd: Math.random() * 6.5 + 5,
+          angle: 0.4 + (Math.random() - 0.5) * 0.16,
+          color: isP1 ? c1.hex : c2.hex,
+          life: 1,
+        });
       }
-      const ex = s.x - Math.cos(s.angle) * s.len;
-      const ey = s.y - Math.sin(s.angle) * s.len;
-      const grad = bgCtx.createLinearGradient(s.x, s.y, ex, ey);
-      grad.addColorStop(0, '#ffffff');
-      grad.addColorStop(0.28, s.color);
-      grad.addColorStop(1, 'transparent');
 
-      bgCtx.save();
-      bgCtx.globalAlpha = Math.max(0, s.life * 0.72);
-      bgCtx.strokeStyle = grad;
-      bgCtx.lineWidth = 2.6;
-      bgCtx.lineCap = 'round';
-      bgCtx.beginPath();
-      bgCtx.moveTo(s.x, s.y);
-      bgCtx.lineTo(ex, ey);
-      bgCtx.stroke();
-      bgCtx.restore();
+      for (let i = bgStreaks.length - 1; i >= 0; i--) {
+        const s = bgStreaks[i];
+        s.x += Math.cos(s.angle) * s.spd;
+        s.y += Math.sin(s.angle) * s.spd;
+        s.life -= 0.013;
+        if (s.life <= 0) {
+          bgStreaks.splice(i, 1);
+          continue;
+        }
+        const ex = s.x - Math.cos(s.angle) * s.len;
+        const ey = s.y - Math.sin(s.angle) * s.len;
+        const grad = bgCtx.createLinearGradient(s.x, s.y, ex, ey);
+        grad.addColorStop(0, '#ffffff');
+        grad.addColorStop(0.28, s.color);
+        grad.addColorStop(1, 'transparent');
+
+        bgCtx.save();
+        bgCtx.globalAlpha = Math.max(0, s.life * 0.72);
+        bgCtx.strokeStyle = grad;
+        bgCtx.lineWidth = 2.6;
+        bgCtx.lineCap = 'round';
+        bgCtx.beginPath();
+        bgCtx.moveTo(s.x, s.y);
+        bgCtx.lineTo(ex, ey);
+        bgCtx.stroke();
+        bgCtx.restore();
+      }
     }
 
-    requestAnimationFrame(drawBgFrame);
+    bgRafId = requestAnimationFrame(drawBgFrame);
+  }
+
+  function syncBgAnimationLoop() {
+    if (!bgCtx) return;
+    if (state.bgIntensity === 'static') {
+      if (bgRafId !== null) {
+        cancelAnimationFrame(bgRafId);
+        bgRafId = null;
+      }
+      bgCtx.clearRect(0, 0, bgW, bgH);
+    } else if (bgRafId === null) {
+      bgRafId = requestAnimationFrame(drawBgFrame);
+    }
   }
 
   window.addEventListener('resize', () => {
@@ -1484,5 +1811,6 @@
   resizeBgCanvas();
   initBgGlyphs();
   refreshMainScreen();
-  requestAnimationFrame(drawBgFrame);
+  startBlitzTimer();
+  syncBgAnimationLoop();
 })();
